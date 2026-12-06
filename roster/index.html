@@ -128,9 +128,13 @@
   }
   body.cloud-locked .roster-scroll-shortcuts { display: none; }
 
+  /* Readable one-pixel grid lines: no double borders between adjacent cells. */
   table { border-collapse: separate; border-spacing: 0; width: max-content; table-layout: fixed; }
-  th, td {
-    border: .5px solid #d1d1d6; text-align: center; padding: 0;
+  #rosterTable th, #rosterTable td {
+    border: 0;
+    border-right: 1px solid #747d8a;
+    border-bottom: 1px solid #747d8a;
+    text-align: center; padding: 0;
     width: calc(var(--stat-w) * var(--zoom));
     min-width: calc(var(--stat-w) * var(--zoom));
     max-width: calc(var(--stat-w) * var(--zoom));
@@ -144,11 +148,15 @@
     min-width: calc(var(--cell-w) * var(--zoom));
     max-width: calc(var(--cell-w) * var(--zoom));
   }
-  thead { position: sticky; top: 0; z-index: 120; }
-  thead th { background: #f2f2f7; }
+  #rosterTable thead { position: sticky; top: 0; z-index: 120; }
+  #rosterTable thead th { background: #f2f2f7; }
+  /* Outer top border and stronger boundary between headings and staff. */
+  #rosterTable thead tr:first-child th { border-top: 1px solid #747d8a; }
+  #rosterTable thead tr:last-child th { border-bottom: 2px solid #596473; }
   td:first-child, th:first-child {
     position: sticky; left: 0; background: #f2f2f7; z-index: 110;
-    border-right: 1.5px solid #8e8e93;
+    border-left: 1px solid #747d8a;
+    border-right: 2px solid #596473;
     width: calc(var(--left-w) * var(--zoom));
     min-width: calc(var(--left-w) * var(--zoom));
     max-width: calc(var(--left-w) * var(--zoom));
