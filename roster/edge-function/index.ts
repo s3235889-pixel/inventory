@@ -105,7 +105,22 @@ async function handler(req:Request):Promise<Response>{
    if(input.order.length>200||Object.keys(input.shifts).length>250)return result({error:"Too much data"},413,origin);
    const rev=Number(input.expected_revision);
    if(!Number.isSafeInteger(rev)||rev<0)return result({error:"Invalid revision"},400,origin);
-   const fixedRules=input.weekly_off_rules??{};
+   // Older browser versions may send no weekly_off_rules field. Preserve their
+   // existing choices rather than unintentionally removing them on save.
+   let fixedRules=input.weekly_off_rules;
+   if(fixedRules===undefined){
+     fixedRules={};
+     const [monthPeople,monthRules]=await Promise.all([
+       db.from("roster_month_staff").select("staff_id,roster_people(name)").eq("branch_id",branch).eq("month_start",input.month_start),
+       db.from("roster_month_fixed_preoff").select("staff_id,weekdays").eq("branch_id",branch).eq("month_start",input.month_start)
+     ]);
+     const names=new Map((ensure(monthPeople) as any[]).map(p=>[p.staff_id,p.roster_people?.name]));
+     const activeNames=new Set(input.order);
+     for(const rule of (ensure(monthRules) as any[])){
+       const name=names.get(rule.staff_id);
+       if(typeof name==="string"&&activeNames.has(name))fixedRules[name]=rule.weekdays;
+     }
+   }
    if(!fixedRules||typeof fixedRules!=="object"||Array.isArray(fixedRules))return result({error:"Invalid weekly off rules"},400,origin);
    const next=ensure(await db.rpc("roster_save_month_v2_by_link",{
      p_key_hash:hash,p_branch_id:branch,p_month_start:input.month_start,
