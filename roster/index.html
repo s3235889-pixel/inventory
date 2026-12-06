@@ -236,6 +236,7 @@
   .cloud-busy .shift-select {opacity:.65}
 </style>
 <link rel="stylesheet" href="./mobile-layout.css?v=20261206-scrollpage-2">
+<link rel="stylesheet" href="./roster-features.css?v=20261206-preoff-v1">
 </head>
 <body class="cloud-locked">
 <div class="cloud-login-screen" id="cloudLogin">
@@ -635,7 +636,7 @@ function updateRowUI(row) {
   const values = getPersonShifts(row.dataset.personName);
   const offCount = values.slice(0, daysInMonth()).filter(value => {
     const shift = shifts.find(item => item.val === value);
-    return shift && shift.label.includes('休');
+    return shift && (shift.isOff === undefined ? shift.label.includes('休') : Boolean(shift.isOff));
   }).length;
   row.querySelector('.stat-cell').textContent = offCount;
 }
@@ -943,7 +944,8 @@ function scrollRosterToEdge(edge) {
 init();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.95.3/dist/umd/supabase.min.js"></script>
-<script src="./cloud.js?v=20261206-long-1"></script>
+<script src="./cloud.js?v=20261206-preoff-v1"></script>
 <script src="./mobile-layout.js?v=20261206-scrollpage-2"></script>
+<script src="./roster-features.js?v=20261206-preoff-v1"></script>
 </body>
 </html>
