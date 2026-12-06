@@ -1,0 +1,883 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>排班系統－雙指縮放、日期區間與班別欄寬</title>
+<script src="https://html2canvas.hertzen.com/dist/html2canvas.min.js"></script>
+<style>
+  :root {
+    --zoom: .85;
+    --cell-w: 80px;          /* 每日班別欄位基準寬度：可獨立調整 */
+    --stat-w: 64px;          /* 全月休統計欄固定基準寬度 */
+    --cell-h: 40px;
+    --font-s: 13px;
+    --left-w: 120px;        /* 左、右人員姓名欄固定基準寬度 */
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html { height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: #f2f2f7; margin: 0; height: 100vh; height: 100dvh;
+    padding: env(safe-area-inset-top,0px) env(safe-area-inset-right,0px)
+             env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);
+    display: flex; flex-direction: column; overflow: hidden;
+    -webkit-text-size-adjust: 100%;
+  }
+  button, input, select { font-family: inherit; }
+  .toolbar { flex: 0 0 auto; background: white; }
+  .header-nav {
+    display: flex; justify-content: space-between; align-items: center;
+    gap: 6px; padding: 8px 12px; border-bottom: 1px solid #d1d1d6;
+  }
+  .header-nav h2 { font-size: 16px; margin: 0; white-space: nowrap; }
+  .controls, .range-buttons {
+    display: flex; gap: 5px; overflow-x: auto; padding: 8px;
+    border-bottom: 1px solid #eee;
+  }
+  .action-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    flex: 0 0 auto; background: #007aff; color: white; padding: 8px 12px;
+    border: 0; border-radius: 8px; font-size: 13px; font-weight: 500;
+    cursor: pointer; white-space: nowrap;
+  }
+  .action-btn:disabled { opacity: .4; cursor: default; }
+  .btn-custom { background: #5856d6; }
+  .btn-save { background: #248a3d; }
+  .btn-img { background: #b96c00; }
+  .range-area {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 6px;
+    padding: 8px 12px 0; font-size: 13px;
+  }
+  .range-area select {
+    width: 77px; min-height: 34px; padding: 4px; border: 1px solid #ccc;
+    border-radius: 6px; background: #fff; color: #000; font-size: 16px;
+  }
+  .range-buttons { padding-top: 6px; }
+  .range-buttons .action-btn { background: #eaf3ff; color: #005ac2; }
+  .setting-area {
+    display: flex; align-items: center; gap: 8px; padding: 5px 12px;
+    font-size: 12px;
+  }
+  .setting-area input[type="range"] {
+    flex: 1; min-width: 35px; accent-color: #007aff;
+  }
+  .setting-label { min-width: 98px; }
+  .setting-area .action-btn { padding: 6px 8px; font-size: 12px; }
+  .cell-width-area { border-top: 1px solid #f0f0f0; }
+  .cell-width-area input[type="range"] { accent-color: #5856d6; }
+  .width-number {
+    width: 56px; min-width: 56px; height: 31px; border: 1px solid #c7c7cc;
+    border-radius: 6px; font-size: 14px; text-align: center; color: #1c1c1e;
+    background: #fff; padding: 2px;
+  }
+  .drag-tip { padding: 2px 12px 6px; color: #636366; font-size: 11px; line-height: 1.5; }
+  .table-container {
+    flex: 1 1 auto; min-height: 0; overflow: auto; background: white;
+    position: relative; -webkit-overflow-scrolling: touch;
+    touch-action: pan-x pan-y; overscroll-behavior: contain;
+  }
+  table { border-collapse: separate; border-spacing: 0; width: max-content; table-layout: fixed; }
+  th, td {
+    border: .5px solid #d1d1d6; text-align: center; padding: 0;
+    width: calc(var(--stat-w) * var(--zoom));
+    min-width: calc(var(--stat-w) * var(--zoom));
+    max-width: calc(var(--stat-w) * var(--zoom));
+    height: calc(var(--cell-h) * var(--zoom));
+    font-size: calc(var(--font-s) * var(--zoom));
+    overflow: hidden; white-space: nowrap;
+  }
+  /* 只有班別（日）欄位跟著此設定變寬或變窄，姓名和統計欄不受影響。 */
+  th.day-col, td.day-col {
+    width: calc(var(--cell-w) * var(--zoom));
+    min-width: calc(var(--cell-w) * var(--zoom));
+    max-width: calc(var(--cell-w) * var(--zoom));
+  }
+  thead { position: sticky; top: 0; z-index: 120; }
+  thead th { background: #f2f2f7; }
+  td:first-child, th:first-child {
+    position: sticky; left: 0; background: #f2f2f7; z-index: 110;
+    border-right: 1.5px solid #8e8e93;
+    width: calc(var(--left-w) * var(--zoom));
+    min-width: calc(var(--left-w) * var(--zoom));
+    max-width: calc(var(--left-w) * var(--zoom));
+  }
+  td:last-child, th:last-child {
+    position: sticky; right: 0; background: #f2f2f7; z-index: 105;
+    border-left: 1.5px solid #8e8e93; text-overflow: ellipsis;
+    width: calc(var(--left-w) * var(--zoom));
+    min-width: calc(var(--left-w) * var(--zoom));
+    max-width: calc(var(--left-w) * var(--zoom));
+  }
+  thead th:first-child { z-index: 135; }
+  thead th:last-child { z-index: 130; }
+  .name-wrapper {
+    display: flex; align-items: center; justify-content: space-between;
+    width: 100%; height: 100%; padding: 0 calc(3px * var(--zoom));
+    gap: calc(2px * var(--zoom));
+  }
+  .name-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .drag-handle {
+    display: flex; align-items: center; justify-content: center;
+    align-self: stretch; flex: 0 0 calc(24px * var(--zoom));
+    width: calc(24px * var(--zoom)); color: #8e8e93;
+    font-size: calc(18px * var(--zoom)); cursor: grab;
+    touch-action: none; user-select: none; -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  .drag-handle:active { cursor: grabbing; color: #007aff; }
+  .delete-person {
+    flex-shrink: 0; color: red; cursor: pointer; background: none;
+    border: 0; font-size: calc(14px * var(--zoom));
+    padding: calc(4px * var(--zoom)) calc(2px * var(--zoom));
+  }
+  #rosterBody tr.dragging { opacity: .45; }
+  #rosterBody tr.drop-before > td { box-shadow: inset 0 3px 0 #007aff; }
+  #rosterBody tr.drop-after > td { box-shadow: inset 0 -3px 0 #007aff; }
+  .shift-select {
+    display: block; width: 100%; height: 100%; border: 0; background: transparent;
+    -webkit-appearance: none; appearance: none; text-align: center;
+    text-align-last: center; font-size: calc(var(--font-s) * var(--zoom));
+    padding: 0; margin: 0; color: #000;
+  }
+  .is-pinching { user-select: none; -webkit-user-select: none; }
+  .bg-gray { background: #e5e5ea; }
+  .bg-pink { background: #ffd6d6; }
+  .bg-green-book { background: #d1f2d1; }
+  .bg-green-heart { background: #d1f2eb; }
+  .bg-yellow-book { background: #fff9c4; }
+  .bg-blue-book { background: #d1e9ff; }
+  .bg-orange-book { background: #ffe0b2; }
+  .bg-red-circle { background: #ffcccc; }
+  .stat-cell { font-weight: bold; background: #f2f2f7; }
+  #fileInput { display: none; }
+  .empty-note { padding: 24px 16px; color: #636366; font-size: 14px; }
+  .modal {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,.5);
+    z-index: 2000; justify-content: center; align-items: center; padding: 16px;
+  }
+  .modal-content {
+    background: white; padding: 20px; border-radius: 15px;
+    width: 100%; max-width: 350px; max-height: 85dvh; overflow-y: auto;
+  }
+  .shift-label-input {
+    width: 100%; padding: 10px; margin-bottom: 10px;
+    border: 1px solid #ccc; border-radius: 8px; font-size: 16px;
+  }
+  .shift-color-input { width: 100%; height: 35px; border: 0; margin-bottom: 10px; }
+  .shift-list { margin-top: 10px; max-height: 150px; overflow-y: auto; }
+  .shift-item {
+    padding: 8px; margin-bottom: 5px; border-radius: 5px;
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  }
+  table.exporting thead, table.exporting th, table.exporting td {
+    position: static !important;
+  }
+  table.exporting .drag-handle, table.exporting .delete-person { display: none; }
+  .export-value { display: block; text-align: center; }
+
+  body.cloud-locked > .toolbar,body.cloud-locked > #tableContainer {display:none !important;}
+  .cloud-login-screen {position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:#f2f2f7;padding:20px;z-index:3000;}
+  .cloud-login-screen[hidden] {display:none !important;}
+  .cloud-login-card {max-width:400px;width:100%;background:#fff;border-radius:18px;padding:24px;box-shadow:0 8px 30px #00000016}
+  .cloud-login-card h1 {font-size:21px;margin:0 0 6px;}
+  .cloud-login-card p {font-size:13px;color:#636366;line-height:1.6}
+  .cloud-login-card label {display:block;font-size:13px;font-weight:600;margin:12px 0 5px}
+  .cloud-login-card input,.cloud-login-card select {width:100%;height:42px;border:1px solid #c7c7cc;border-radius:9px;padding:8px;font-size:16px;background:white}
+  .cloud-login-card button {width:100%;height:43px;margin-top:16px}
+  #cloudLoginMsg {color:#b42318;font-size:13px;min-height:25px}
+  .cloud-strip {display:flex;align-items:center;gap:8px;padding:5px 12px;font-size:12px;background:#f8fafc;border-bottom:1px solid #ddd;}
+  .cloud-strip .action-btn {padding:5px 8px;font-size:11px;background:#64748b}
+  #cloudStatus {flex:1;color:#475569;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .cloud-busy .shift-select {opacity:.65}
+</style>
+</head>
+<body class="cloud-locked">
+<div class="cloud-login-screen" id="cloudLogin">
+  <form class="cloud-login-card" id="cloudLoginForm">
+    <h1>☁️ 門市排班系統</h1>
+    <p>使用 Supabase 專用帳號登入。各店班表獨立儲存，可從手機或電腦讀取同一份資料。</p>
+    <label for="cloudEmail">登入 Email</label>
+    <input id="cloudEmail" type="email" autocomplete="username" required placeholder="you@example.com">
+    <label for="cloudPassword">密碼</label>
+    <input id="cloudPassword" type="password" autocomplete="current-password" required>
+    <button class="action-btn" id="cloudLoginBtn" type="submit">登入</button>
+    <p id="cloudLoginMsg" role="alert"></p>
+    <p>首次使用請先由管理者在 Supabase 建立帳號並授權分店。未登入時不會顯示任何班表。</p>
+  </form>
+</div>
+<div class="toolbar">
+  <div class="header-nav">
+    <button class="action-btn" onclick="changeMonth(-1)">◀ 上月</button>
+    <h2 id="currentMonthDisplay"></h2>
+    <button class="action-btn" onclick="changeMonth(1)">下月 ▶</button>
+  </div>
+  
+  <div class="cloud-strip">
+    <span id="cloudStatus">尚未連線</span>
+    <select id="cloudBranch" aria-label="切換分店" style="max-width:100px"></select>
+    <button class="action-btn" type="button" id="cloudRefreshBtn">↻ 更新</button>
+    <button class="action-btn" type="button" id="cloudLogoutBtn">登出</button>
+  </div>
+  <div class="controls">
+    <button class="action-btn" onclick="addNewPerson()">＋ 增員</button>
+    <button class="action-btn btn-custom" onclick="openModal()">⚙️ 班別</button>
+    <button class="action-btn" id="undoBtn" onclick="undoAction()" disabled>↩️ 復原</button>
+    <button class="action-btn btn-save" onclick="exportToFile()">⬇️ 存檔</button>
+    <label for="fileInput" class="action-btn" style="background:#ff3b30">⬆️ 讀檔</label>
+    <input type="file" id="fileInput" accept=".json,application/json" onchange="importFromFile(this)">
+    <button class="action-btn btn-img" id="imageBtn" onclick="exportToImage()">📸 圖片</button>
+  </div>
+  <div class="range-area">
+    <span>日期區間：</span>
+    <select id="startDay" aria-label="起始日期" onchange="changeRange('start')"></select>
+    <span>～</span>
+    <select id="endDay" aria-label="結束日期" onchange="changeRange('end')"></select>
+  </div>
+  <div class="range-buttons">
+    <button class="action-btn" onclick="showFullMonth()">全月</button>
+    <button class="action-btn" onclick="showSevenDays()">7天</button>
+    <button class="action-btn" id="prevRangeBtn" onclick="moveRange(-1)">◀ 前一段</button>
+    <button class="action-btn" id="nextRangeBtn" onclick="moveRange(1)">後一段 ▶</button>
+  </div>
+  <div class="setting-area">
+    <span class="setting-label">縮放：<span id="zoomVal">85%</span></span>
+    <input id="zoomRange" aria-label="班表縮放" type="range" min="0.3" max="1.6"
+           step="0.01" value="0.85" oninput="updateZoom(this.value)" onchange="saveToLocalStorage()">
+    <button class="action-btn" onclick="updateZoom(.85);saveToLocalStorage()">重設</button>
+  </div>
+  <!-- 新增：只調整每日班別欄，不調整人員姓名與全月休統計欄。 -->
+  <div class="setting-area cell-width-area">
+    <span class="setting-label">班別欄寬：<span id="cellWidthVal">80px</span></span>
+    <input id="cellWidthRange" aria-label="班別欄位寬度" type="range" min="40" max="200"
+           step="1" value="80" oninput="updateCellWidth(this.value)" onchange="saveToLocalStorage()">
+    <input id="cellWidthNumber" aria-label="輸入班別欄寬像素" class="width-number"
+           type="number" min="40" max="200" step="1" inputmode="numeric" value="80"
+           onchange="updateCellWidth(this.value);saveToLocalStorage()">
+    <button class="action-btn btn-custom" onclick="updateCellWidth(80);saveToLocalStorage()">重設</button>
+  </div>
+  <div class="drag-tip">
+    雙指開合縮放、單指滑動；按住姓名旁 ☰ 拖曳排序。班別欄寬可調 40～200px。<br>
+    <span id="rangeInfo"></span>；休假統計為全月，圖片匯出目前區間。
+  </div>
+</div>
+<div id="tableContainer" class="table-container">
+  <table id="rosterTable">
+    <thead><tr id="dateRow"></tr><tr id="dayRow"></tr></thead>
+    <tbody id="rosterBody"></tbody>
+  </table>
+  <div id="emptyNote" class="empty-note">按「＋ 增員」開始排班，或使用「讀檔」載入班表。</div>
+</div>
+<div id="shiftModal" class="modal">
+  <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="shiftTitle">
+    <h3 id="shiftTitle" style="margin-top:0;font-size:16px">自訂班別</h3>
+    <input type="text" id="newShiftLabel" class="shift-label-input" placeholder="班別名稱" aria-label="班別名稱">
+    <input type="color" id="newShiftBgColor" class="shift-color-input" value="#e3f2fd" aria-label="班別顏色">
+    <button class="action-btn" style="width:100%" onclick="addNewShift()">＋ 新增</button>
+    <div id="existingShiftsList" class="shift-list"></div>
+    <button class="action-btn" style="width:100%;margin-top:10px;background:#666" onclick="closeModal()">關閉</button>
+  </div>
+</div>
+<script>
+'use strict';
+// 使用與原版相同的儲存鍵，既有排班資料會沿用。
+const STORAGE_KEY = 'Roster_Fixed_i13';
+const MIN_ZOOM = .3, MAX_ZOOM = 1.6;
+const MIN_CELL_WIDTH = 40, MAX_CELL_WIDTH = 200, DEFAULT_CELL_WIDTH = 80;
+const $ = id => document.getElementById(id);
+const clone = value => JSON.parse(JSON.stringify(value));
+const hasOwn = (object, key) => Object.prototype.hasOwnProperty.call(object, key);
+const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+let currentYear = 2026, currentMonth = 2;
+let rosterDB = {}, historyStack = [], shifts = [];
+let view = { zoom: .85, cellWidth: DEFAULT_CELL_WIDTH, start: 1, end: 31, all: true };
+let activePersonDrag = null, pinch = null, pinchSession = false, suppressClickUntil = 0;
+const defaultShifts = [
+  { val: '', label: '', class: 'bg-blank' },
+  { val: 'off', label: '休', class: 'bg-gray' },
+  { val: 'pre_off', label: '預休', class: 'bg-pink' },
+  { val: '10-6', label: '📗 10-6', class: 'bg-green-book' },
+  { val: '1030', label: '💚 1030', class: 'bg-green-heart' },
+  { val: '12-8', label: '📒 12-8', class: 'bg-yellow-book' },
+  { val: '11-7', label: '⭕ 11-7', class: 'bg-red-circle' },
+  { val: '6-10', label: '📘 6-10', class: 'bg-blue-book' }
+];
+
+function getMonthKey() { return `${currentYear}-${currentMonth}`; }
+function daysInMonth() { return new Date(currentYear, currentMonth, 0).getDate(); }
+function getPersonShifts(name) {
+  const month = rosterDB[getMonthKey()];
+  const data = month ? month.shifts : {};
+  return hasOwn(data, name) ? data[name] : [];
+}
+function setPersonShifts(name, values) {
+  Object.defineProperty(rosterDB[getMonthKey()].shifts, name,
+    { value: values, writable: true, configurable: true, enumerable: true });
+}
+function normalizeView() {
+  const days = daysInMonth();
+  view.zoom = clamp(Number(view.zoom) || .85, MIN_ZOOM, MAX_ZOOM);
+  const width = Number(view.cellWidth);
+  view.cellWidth = clamp(Number.isFinite(width) && width > 0 ? Math.round(width) : DEFAULT_CELL_WIDTH,
+                         MIN_CELL_WIDTH, MAX_CELL_WIDTH);
+  view.start = view.all ? 1 : clamp(Math.trunc(Number(view.start)) || 1, 1, days);
+  view.end = view.all ? days : clamp(Math.trunc(Number(view.end)) || days, view.start, days);
+}
+function init() {
+  loadFromLocalStorage();
+  if (!shifts.length) shifts = clone(defaultShifts);
+  normalizeView();
+  applyZoom(view.zoom);
+  applyCellWidth(view.cellWidth);
+  renderCalendar();
+  setupPinchZoom();
+}
+
+// ───── 縮放 ─────
+function applyZoom(value) {
+  view.zoom = clamp(Number(value) || .85, MIN_ZOOM, MAX_ZOOM);
+  document.documentElement.style.setProperty('--zoom', view.zoom);
+  $('zoomVal').textContent = Math.round(view.zoom * 100) + '%';
+  $('zoomRange').value = view.zoom.toFixed(2);
+}
+function updateZoom(value) {
+  cancelPersonDrag();
+  const container = $('tableContainer');
+  const x = container.clientWidth / 2, y = container.clientHeight / 2;
+  const contentX = (container.scrollLeft + x) / view.zoom;
+  const contentY = (container.scrollTop + y) / view.zoom;
+  applyZoom(value);
+  container.scrollLeft = contentX * view.zoom - x;
+  container.scrollTop = contentY * view.zoom - y;
+}
+
+// ───── 新增：班別欄位寬度 ─────
+function applyCellWidth(value) {
+  const number = Number(value);
+  view.cellWidth = clamp(Number.isFinite(number) && number > 0 ? Math.round(number) : DEFAULT_CELL_WIDTH,
+                         MIN_CELL_WIDTH, MAX_CELL_WIDTH);
+  document.documentElement.style.setProperty('--cell-w', view.cellWidth + 'px');
+  $('cellWidthVal').textContent = view.cellWidth + 'px';
+  $('cellWidthRange').value = String(view.cellWidth);
+  $('cellWidthNumber').value = String(view.cellWidth);
+}
+function updateCellWidth(value) {
+  cancelPersonDrag();
+  const container = $('tableContainer');
+  const beforeWidth = view.cellWidth;
+  const oldScroll = container.scrollLeft;
+  applyCellWidth(value);
+  // 用目前螢幕中心對應的「日期欄位置」來保持縮放時的視野。
+  // 左邊姓名欄寬固定，所以不會隨班別欄寬一起放大。
+  const x = container.clientWidth / 2;
+  const fixedWidth = 120 * view.zoom;
+  const oldCell = beforeWidth * view.zoom;
+  const newCell = view.cellWidth * view.zoom;
+  const relativeX = oldScroll + x - fixedWidth;
+  if (oldCell > 0 && relativeX > 0) {
+    container.scrollLeft = fixedWidth + (relativeX / oldCell) * newCell - x;
+  }
+  // 每次操作後直接保存；即使 iOS 未觸發 change，也能保留欄寬。
+  saveToLocalStorage();
+}
+
+// ───── 雙指觸控縮放 ─────
+function setupPinchZoom() {
+  const container = $('tableContainer');
+  const prevent = event => { if (event.cancelable) event.preventDefault(); };
+  function measure(a, b) {
+    const rect = container.getBoundingClientRect();
+    return {
+      distance: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY),
+      x: (a.clientX + b.clientX) / 2 - rect.left,
+      y: (a.clientY + b.clientY) / 2 - rect.top
+    };
+  }
+  function begin(touches) {
+    cancelPersonDrag();
+    const a = touches[0], b = touches[1], point = measure(a, b);
+    pinchSession = true;
+    pinch = {
+      ids: [a.identifier, b.identifier], distance: Math.max(point.distance, 1),
+      zoom: view.zoom,
+      contentX: (container.scrollLeft + point.x) / view.zoom,
+      contentY: (container.scrollTop + point.y) / view.zoom
+    };
+    container.classList.add('is-pinching');
+    if (document.activeElement?.matches('.shift-select')) document.activeElement.blur();
+  }
+  container.addEventListener('touchstart', event => {
+    const touches = Array.from(event.touches).filter(touch => container.contains(touch.target));
+    if (touches.length >= 2) { prevent(event); begin(touches); }
+  }, { passive: false });
+  container.addEventListener('touchmove', event => {
+    if (!pinchSession) return;
+    prevent(event);
+    if (event.touches.length < 2) return;
+    const touches = Array.from(event.touches);
+    const a = touches.find(t => t.identifier === pinch?.ids[0]);
+    const b = touches.find(t => t.identifier === pinch?.ids[1]);
+    if (!a || !b) { begin(touches); return; }
+    const point = measure(a, b);
+    applyZoom(pinch.zoom * point.distance / pinch.distance);
+    container.scrollLeft = pinch.contentX * view.zoom - point.x;
+    container.scrollTop = pinch.contentY * view.zoom - point.y;
+  }, { passive: false });
+  function end(event) {
+    if (!pinchSession) return;
+    prevent(event);
+    if (event.type !== 'touchcancel' && event.touches.length >= 2) {
+      begin(event.touches); return;
+    }
+    pinch = null;
+    if (event.type !== 'touchcancel' && event.touches.length) return;
+    pinchSession = false;
+    suppressClickUntil = performance.now() + 350;
+    container.classList.remove('is-pinching');
+    saveToLocalStorage();
+  }
+  container.addEventListener('touchend', end, { passive: false });
+  container.addEventListener('touchcancel', end, { passive: false });
+  container.addEventListener('click', event => {
+    if (pinchSession || performance.now() < suppressClickUntil) {
+      event.preventDefault(); event.stopImmediatePropagation();
+    }
+  }, true);
+  container.addEventListener('gesturestart', prevent, { passive: false });
+  container.addEventListener('gesturechange', prevent, { passive: false });
+}
+
+// ───── 日期區間 ─────
+function renderRangeControls() {
+  normalizeView();
+  for (const id of ['startDay', 'endDay']) {
+    const select = $(id); select.replaceChildren();
+    for (let day = 1; day <= daysInMonth(); day++) select.add(new Option(`${day}日`, day));
+  }
+  $('startDay').value = view.start;
+  $('endDay').value = view.end;
+  $('prevRangeBtn').disabled = view.start === 1;
+  $('nextRangeBtn').disabled = view.end === daysInMonth();
+  $('rangeInfo').textContent = `顯示 ${view.start}～${view.end}日（${view.end - view.start + 1}天）`;
+}
+function setRange(start, end, all = false) {
+  cancelPersonDrag();
+  syncCurrentViewToDB();
+  view.start = start; view.end = end; view.all = all;
+  normalizeView(); renderCalendar();
+  $('tableContainer').scrollLeft = 0;
+  saveToLocalStorage();
+}
+function changeRange(changed) {
+  let start = Number($('startDay').value), end = Number($('endDay').value);
+  if (start > end) { if (changed === 'start') end = start; else start = end; }
+  setRange(start, end, start === 1 && end === daysInMonth());
+}
+function showFullMonth() { setRange(1, daysInMonth(), true); }
+function showSevenDays() {
+  const start = Math.min(view.start, Math.max(1, daysInMonth() - 6));
+  setRange(start, Math.min(start + 6, daysInMonth()));
+}
+function moveRange(direction) {
+  const length = view.end - view.start + 1;
+  const start = clamp(view.start + direction * length, 1, daysInMonth() - length + 1);
+  setRange(start, start + length - 1, view.all);
+}
+
+// ───── 月份、人員繼承 ─────
+function getCurrentStaffNames() {
+  const current = rosterDB[getMonthKey()];
+  if (current) return [...current.order];
+  const keys = Object.keys(rosterDB).sort((a, b) => {
+    const [ay, am] = a.split('-').map(Number), [by, bm] = b.split('-').map(Number);
+    return ay * 12 + am - (by * 12 + bm);
+  });
+  return keys.length ? [...rosterDB[keys[keys.length - 1]].order] : [];
+}
+function changeMonth(delta) {
+  cancelPersonDrag(); syncCurrentViewToDB();
+  const names = getCurrentStaffNames();
+  const date = new Date(currentYear, currentMonth - 1 + delta, 1);
+  if (date.getFullYear() < 1000 || date.getFullYear() > 9999) return;
+  const length = view.end - view.start + 1;
+  currentYear = date.getFullYear(); currentMonth = date.getMonth() + 1;
+  const key = getMonthKey();
+  if (!rosterDB[key]) rosterDB[key] = { order: names, shifts: {} };
+  view.start = 1; view.end = Math.min(length, daysInMonth());
+  renderCalendar();
+  $('tableContainer').scrollTo(0, 0);
+  saveToLocalStorage();
+}
+
+// ───── 表格 ─────
+function renderCalendar() {
+  cancelPersonDrag();
+  const key = getMonthKey();
+  if (!rosterDB[key]) rosterDB[key] = { order: getCurrentStaffNames(), shifts: {} };
+  renderRangeControls();
+  $('currentMonthDisplay').textContent = `${currentYear}年 ${currentMonth}月`;
+  const visibleDays = Array.from({ length: view.end - view.start + 1 }, (_, i) => view.start + i);
+  const weekDays = ['日', '一', '二', '三', '四', '五', '六'];
+  // day-col 僅加在日期/班別格子上；統計欄與姓名欄不受滑桿影響。
+  $('dateRow').innerHTML = '<th>人員</th>' +
+    visibleDays.map(day => `<th class="day-col">${day}</th>`).join('') +
+    '<th>全月休</th><th>人員</th>';
+  $('dayRow').innerHTML = '<th>排序／操作</th>' +
+    visibleDays.map(day => {
+      const week = new Date(currentYear, currentMonth - 1, day).getDay();
+      const color = week === 0 || week === 6 ? '#d70015' : 'inherit';
+      return `<th class="day-col" style="color:${color}">${weekDays[week]}</th>`;
+    }).join('') + '<th>Σ</th><th>人名</th>';
+  const body = $('rosterBody'); body.replaceChildren();
+  rosterDB[key].order.forEach(name => {
+    const row = document.createElement('tr'); row.dataset.personName = name;
+    const nameCell = document.createElement('td');
+    const wrapper = document.createElement('div'); wrapper.className = 'name-wrapper';
+    const handle = document.createElement('span');
+    handle.className = 'drag-handle'; handle.textContent = '☰';
+    handle.title = '按住上下拖曳排序'; handle.setAttribute('aria-label', '拖曳排序');
+    handle.addEventListener('pointerdown', startPersonDrag);
+    const nameText = document.createElement('span'); nameText.className = 'name-text';
+    nameText.textContent = name; nameText.title = name;
+    const remove = document.createElement('button');
+    remove.className = 'delete-person'; remove.textContent = '×';
+    remove.setAttribute('aria-label', `刪除${name}`);
+    remove.addEventListener('click', () => deletePerson(name));
+    wrapper.append(handle, nameText, remove); nameCell.append(wrapper); row.append(nameCell);
+    const values = getPersonShifts(name);
+    visibleDays.forEach(day => {
+      const cell = document.createElement('td'); cell.className = 'day-col';
+      const select = document.createElement('select'); const dayIndex = day - 1;
+      const value = values[dayIndex] || '';
+      select.className = 'shift-select'; select.dataset.dayIndex = dayIndex;
+      select.setAttribute('aria-label', `${name} ${currentMonth}月${day}日班別`);
+      shifts.forEach(shift => select.add(new Option(shift.label, shift.val)));
+      if (value && !shifts.some(shift => shift.val === value)) select.add(new Option(value, value));
+      select.value = value;
+      select.addEventListener('change', () => updateShift(name, dayIndex, select));
+      cell.append(select); row.append(cell);
+    });
+    const stat = document.createElement('td'); stat.className = 'stat-cell'; row.append(stat);
+    const right = document.createElement('td'); right.style.fontWeight = 'bold';
+    right.textContent = name; right.title = name; row.append(right);
+    body.append(row); updateRowUI(row);
+  });
+  $('emptyNote').hidden = rosterDB[key].order.length > 0;
+}
+function updateShift(name, dayIndex, select) {
+  saveToHistory();
+  const values = [...getPersonShifts(name)]; values[dayIndex] = select.value;
+  setPersonShifts(name, values); updateRowUI(select.closest('tr')); saveToLocalStorage();
+}
+function updateRowUI(row) {
+  row.querySelectorAll('.shift-select').forEach(select => {
+    const shift = shifts.find(item => item.val === select.value);
+    const cell = select.parentElement;
+    // 千萬不要直接重設 cell.className：必須留下 day-col 才能維持可調欄寬。
+    cell.className = 'day-col'; cell.style.backgroundColor = '';
+    if (shift?.bgColor) cell.style.backgroundColor = shift.bgColor;
+    else if (shift?.class) cell.classList.add(shift.class);
+  });
+  const values = getPersonShifts(row.dataset.personName);
+  const offCount = values.slice(0, daysInMonth()).filter(value => {
+    const shift = shifts.find(item => item.val === value);
+    return shift && shift.label.includes('休');
+  }).length;
+  row.querySelector('.stat-cell').textContent = offCount;
+}
+function syncCurrentViewToDB() {
+  const month = rosterDB[getMonthKey()]; if (!month) return;
+  const rows = Array.from($('rosterBody').children);
+  month.order = rows.map(row => row.dataset.personName);
+  rows.forEach(row => {
+    const name = row.dataset.personName, values = [...getPersonShifts(name)];
+    row.querySelectorAll('.shift-select').forEach(select => {
+      values[Number(select.dataset.dayIndex)] = select.value;
+    });
+    setPersonShifts(name, values);
+  });
+}
+
+// ───── 本機儲存：含 view.cellWidth ─────
+function getSaveData() { return { rosterDB, shifts, currentYear, currentMonth, view }; }
+function saveToLocalStorage() {
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(getSaveData())); }
+  catch (error) {
+    console.error(error); alert('本機儲存失敗，請使用「存檔」備份資料。');
+  }
+}
+function restoreData(data) {
+  rosterDB = data.rosterDB;
+  shifts = data.shifts?.length ? data.shifts : clone(defaultShifts);
+  if (!shifts.some(shift => shift.val === '')) shifts.unshift(clone(defaultShifts[0]));
+  currentYear = data.currentYear || currentYear;
+  currentMonth = data.currentMonth || currentMonth;
+  const savedView = data.view && typeof data.view === 'object' ? data.view : {};
+  view = {
+    zoom: Number(savedView.zoom) || .85,
+    // 舊版 JSON 不含 cellWidth，使用 80px；新版完整保留使用者自訂設定。
+    cellWidth: Number(savedView.cellWidth) || DEFAULT_CELL_WIDTH,
+    start: Number(savedView.start) || 1,
+    end: Number(savedView.end) || 31,
+    all: savedView.all !== false
+  };
+  normalizeView(); applyZoom(view.zoom); applyCellWidth(view.cellWidth);
+}
+function loadFromLocalStorage() {
+  try {
+    const text = localStorage.getItem(STORAGE_KEY); if (!text) return;
+    const data = JSON.parse(text); validateImport(data); restoreData(data);
+  } catch (error) {
+    console.error(error);
+    alert('原有資料無法讀取，請先保留備份，不要直接覆蓋存檔。');
+  }
+}
+
+// ───── JSON 讀檔、存檔 ─────
+function validateImport(data) {
+  if (!data || typeof data !== 'object' || !data.rosterDB ||
+      typeof data.rosterDB !== 'object' || Array.isArray(data.rosterDB)) {
+    throw new Error('檔案格式不正確');
+  }
+  Object.entries(data.rosterDB).forEach(([key, month]) => {
+    if (!/^\d{4}-(?:[1-9]|1[0-2])$/.test(key) || !month ||
+        !Array.isArray(month.order) ||
+        !month.order.every(name => typeof name === 'string') ||
+        new Set(month.order).size !== month.order.length ||
+        !month.shifts || typeof month.shifts !== 'object' || Array.isArray(month.shifts) ||
+        !Object.values(month.shifts).every(values => Array.isArray(values) &&
+          values.every(value => value === null || typeof value === 'string'))) {
+      throw new Error('月份或人員資料格式不正確');
+    }
+  });
+  if (data.shifts !== undefined && (!Array.isArray(data.shifts) ||
+      !data.shifts.every(shift => shift && typeof shift.val === 'string' &&
+        typeof shift.label === 'string' &&
+        (shift.class === undefined || typeof shift.class === 'string') &&
+        (shift.bgColor === undefined || typeof shift.bgColor === 'string')) ||
+      new Set(data.shifts.map(shift => shift.val)).size !== data.shifts.length)) {
+    throw new Error('班別格式不正確');
+  }
+  if (data.currentYear !== undefined &&
+      (!Number.isInteger(data.currentYear) || data.currentYear < 1000 || data.currentYear > 9999)) {
+    throw new Error('年份不正確');
+  }
+  if (data.currentMonth !== undefined &&
+      (!Number.isInteger(data.currentMonth) || data.currentMonth < 1 || data.currentMonth > 12)) {
+    throw new Error('月份不正確');
+  }
+}
+function importFromFile(input) {
+  const file = input.files[0]; if (!file) return;
+  const reader = new FileReader();
+  reader.onload = event => {
+    try {
+      const data = JSON.parse(event.target.result);
+      validateImport(data); cancelPersonDrag(); saveToHistory();
+      restoreData(data); renderCalendar(); saveToLocalStorage();
+      alert('讀檔成功');
+    } catch (error) { console.error(error); alert('讀檔失敗：' + error.message); }
+    finally { input.value = ''; }
+  };
+  reader.onerror = () => { alert('無法讀取檔案'); input.value = ''; };
+  reader.readAsText(file);
+}
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob), link = document.createElement('a');
+  link.href = url; link.download = filename;
+  document.body.append(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+async function exportToFile() {
+  cancelPersonDrag(); syncCurrentViewToDB(); saveToLocalStorage();
+  const filename = `Schedule_${currentYear}_${currentMonth}月.json`;
+  const file = new File([JSON.stringify(getSaveData(), null, 2)], filename,
+                        { type: 'application/json' });
+  try {
+    if (navigator.share && navigator.canShare?.({ files: [file] })) {
+      await navigator.share({ files: [file] });
+    } else downloadBlob(file, filename);
+  } catch (error) { if (error.name !== 'AbortError') downloadBlob(file, filename); }
+}
+
+// ───── 匯出目前日期區間圖片 ─────
+async function exportToImage() {
+  cancelPersonDrag();
+  if (typeof html2canvas !== 'function') {
+    alert('圖片工具尚未載入，請確認網路後重新整理。'); return;
+  }
+  const button = $('imageBtn'); if (button.disabled) return;
+  button.disabled = true;
+  const year = currentYear, month = currentMonth, start = view.start, end = view.end;
+  const host = document.createElement('div');
+  host.style.cssText = 'position:absolute;left:-100000px;top:0;padding:16px;background:#fff;width:max-content;';
+  // 圖片仍保持班別欄位設定寬度，但不受螢幕縮放比例限制。
+  host.style.setProperty('--zoom', '1');
+  host.style.setProperty('--cell-w', view.cellWidth + 'px');
+  const title = document.createElement('div');
+  title.style.cssText = 'font-size:18px;font-weight:bold;margin-bottom:12px;';
+  title.textContent = `${year}年 ${month}月班表｜${start}～${end}日｜休假統計：全月`;
+  const copy = $('rosterTable').cloneNode(true);
+  copy.classList.add('exporting'); copy.removeAttribute('id');
+  copy.querySelectorAll('[id]').forEach(element => element.removeAttribute('id'));
+  const originalSelects = $('rosterTable').querySelectorAll('.shift-select');
+  copy.querySelectorAll('.shift-select').forEach((select, index) => {
+    const text = document.createElement('span');
+    text.className = 'export-value';
+    text.textContent = originalSelects[index].selectedOptions[0]?.textContent || '';
+    select.replaceWith(text);
+  });
+  host.append(title, copy); document.body.append(host);
+  try {
+    if (document.fonts?.ready) await document.fonts.ready;
+    const canvas = await html2canvas(host, { scale: 2, backgroundColor: '#fff', logging: false });
+    const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+    if (!blob) throw new Error('圖片產生失敗');
+    downloadBlob(blob, `班表_${year}_${month}月_${start}-${end}日.png`);
+  } catch (error) {
+    console.error(error); alert('圖片匯出失敗，請再試一次。');
+  } finally { host.remove(); button.disabled = false; }
+}
+
+// ───── 新增與刪除人員 ─────
+function addNewPerson() {
+  cancelPersonDrag(); const name = prompt('請輸入人員姓名')?.trim(); if (!name) return;
+  const month = rosterDB[getMonthKey()];
+  if (month.order.includes(name)) { alert('本月份已有同名人員。'); return; }
+  saveToHistory(); month.order.push(name); renderCalendar(); saveToLocalStorage();
+}
+function deletePerson(name) {
+  cancelPersonDrag();
+  if (!confirm(`確定要從 ${currentYear}年 ${currentMonth}月刪除 ${name} 嗎？\n其他月份不受影響。`)) return;
+  saveToHistory();
+  const month = rosterDB[getMonthKey()];
+  month.order = month.order.filter(item => item !== name);
+  delete month.shifts[name]; renderCalendar(); saveToLocalStorage();
+}
+
+// ───── 自訂班別 ─────
+function openModal() {
+  cancelPersonDrag(); renderShiftList(); $('shiftModal').style.display = 'flex';
+}
+function closeModal() { $('shiftModal').style.display = 'none'; }
+function addNewShift() {
+  const label = $('newShiftLabel').value.trim();
+  if (!label) { alert('請輸入班別名稱'); return; }
+  saveToHistory();
+  shifts.push({
+    val: 'custom-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8),
+    label, bgColor: $('newShiftBgColor').value, isCustom: true
+  });
+  $('newShiftLabel').value = '';
+  renderShiftList(); renderCalendar(); saveToLocalStorage();
+}
+function renderShiftList() {
+  const list = $('existingShiftsList'); list.replaceChildren();
+  shifts.forEach((shift, index) => {
+    if (!shift.isCustom) return;
+    const item = document.createElement('div');
+    item.className = 'shift-item'; item.style.backgroundColor = shift.bgColor || '#fff';
+    const label = document.createElement('span'); label.textContent = shift.label;
+    const remove = document.createElement('button');
+    remove.textContent = '×'; remove.setAttribute('aria-label', `刪除班別${shift.label}`);
+    remove.addEventListener('click', () => deleteShift(index));
+    item.append(label, remove); list.append(item);
+  });
+}
+function deleteShift(index) {
+  saveToHistory(); shifts.splice(index, 1);
+  renderShiftList(); renderCalendar(); saveToLocalStorage();
+}
+
+// ───── 復原 ─────
+function saveToHistory() {
+  historyStack.push(clone(getSaveData()));
+  if (historyStack.length > 20) historyStack.shift();
+  updateUndoButton();
+}
+function updateUndoButton() { $('undoBtn').disabled = historyStack.length === 0; }
+function undoAction() {
+  cancelPersonDrag(); const previous = historyStack.pop(); if (!previous) return;
+  restoreData(previous); renderCalendar(); renderShiftList();
+  saveToLocalStorage(); updateUndoButton();
+}
+
+// ───── 員工上下拖曳排序 ─────
+function cancelPersonDrag() { if (activePersonDrag) activePersonDrag.cancel(); }
+function startPersonDrag(event) {
+  if (pinchSession || activePersonDrag || event.isPrimary === false ||
+      (event.pointerType === 'mouse' && event.button !== 0)) return;
+  event.preventDefault();
+  const sourceRow = event.currentTarget.closest('tr');
+  const tbody = $('rosterBody'), container = $('tableContainer');
+  if (!sourceRow) return;
+  const monthKey = getMonthKey(), pointerId = event.pointerId;
+  let pointerY = event.clientY, targetRow = null, insertAfter = false;
+  let animationId = null, lastTime = performance.now(), finished = false;
+  activePersonDrag = { cancel: () => finish(false) };
+  sourceRow.classList.add('dragging');
+  function clearIndicators() {
+    tbody.querySelectorAll('.drop-before, .drop-after').forEach(row => {
+      row.classList.remove('drop-before', 'drop-after');
+    });
+  }
+  function updateTarget() {
+    clearIndicators(); targetRow = null;
+    const rows = [...tbody.children];
+    const candidate = rows.find(row => pointerY <= row.getBoundingClientRect().bottom) || rows[rows.length - 1];
+    if (!candidate || candidate === sourceRow) return;
+    const rect = candidate.getBoundingClientRect();
+    targetRow = candidate; insertAfter = pointerY >= rect.top + rect.height / 2;
+    targetRow.classList.add(insertAfter ? 'drop-after' : 'drop-before');
+  }
+  function animate(now) {
+    if (finished) return;
+    if (!sourceRow.isConnected || monthKey !== getMonthKey()) { finish(false); return; }
+    const elapsed = Math.min(now - lastTime, 40); lastTime = now;
+    const rect = container.getBoundingClientRect();
+    const headerHeight = $('rosterTable').tHead.getBoundingClientRect().height;
+    const edge = Math.min(45, Math.max(0, rect.height - headerHeight) / 3);
+    if (pointerY < rect.top + headerHeight + edge) container.scrollTop -= elapsed * .45;
+    else if (pointerY > rect.bottom - edge) container.scrollTop += elapsed * .45;
+    updateTarget(); animationId = requestAnimationFrame(animate);
+  }
+  function onMove(move) {
+    if (move.pointerId !== pointerId) return;
+    if (move.cancelable) move.preventDefault();
+    pointerY = move.clientY;
+  }
+  function onUp(up) {
+    if (up.pointerId === pointerId) { pointerY = up.clientY; updateTarget(); finish(true); }
+  }
+  function onCancel(cancel) { if (cancel.pointerId === pointerId) finish(false); }
+  function onBlur() { finish(false); }
+  function finish(shouldSave) {
+    if (finished) return;
+    finished = true;
+    if (animationId !== null) cancelAnimationFrame(animationId);
+    document.removeEventListener('pointermove', onMove);
+    document.removeEventListener('pointerup', onUp);
+    document.removeEventListener('pointercancel', onCancel);
+    window.removeEventListener('blur', onBlur);
+    sourceRow.classList.remove('dragging'); clearIndicators(); activePersonDrag = null;
+    if (!shouldSave || !targetRow || !sourceRow.isConnected || monthKey !== getMonthKey()) return;
+    const previousRows = [...tbody.children];
+    const nextRows = previousRows.filter(row => row !== sourceRow);
+    const index = nextRows.indexOf(targetRow); if (index < 0) return;
+    nextRows.splice(index + (insertAfter ? 1 : 0), 0, sourceRow);
+    if (!nextRows.some((row, i) => row !== previousRows[i])) return;
+    saveToHistory(); nextRows.forEach(row => tbody.append(row));
+    syncCurrentViewToDB(); saveToLocalStorage();
+  }
+  document.addEventListener('pointermove', onMove, { passive: false });
+  document.addEventListener('pointerup', onUp);
+  document.addEventListener('pointercancel', onCancel);
+  window.addEventListener('blur', onBlur);
+  animationId = requestAnimationFrame(animate);
+}
+init();
+</script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.95.3/dist/umd/supabase.min.js"></script>
+<script src="./cloud.js"></script>
+</body>
+</html>
