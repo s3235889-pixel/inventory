@@ -25,7 +25,25 @@
     -webkit-text-size-adjust: 100%;
   }
   button, input, select { font-family: inherit; }
-  .toolbar { flex: 0 0 auto; background: white; }
+
+  /* The tool panel can scroll separately so a short phone viewport never hides
+     the employees behind an oversized fixed toolbar. */
+  .toolbar {
+    flex: 0 0 auto;
+    background: white;
+    max-height: min(43dvh, 340px);
+    overflow-x: hidden;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: contain;
+  }
+  .toolbar .header-nav {
+    position: sticky;
+    top: 0;
+    z-index: 155;
+    background: #fff;
+  }
+
   .header-nav {
     display: flex; justify-content: space-between; align-items: center;
     gap: 6px; padding: 8px 12px; border-bottom: 1px solid #d1d1d6;
@@ -73,10 +91,43 @@
   }
   .drag-tip { padding: 2px 12px 6px; color: #636366; font-size: 11px; line-height: 1.5; }
   .table-container {
-    flex: 1 1 auto; min-height: 0; overflow: auto; background: white;
-    position: relative; -webkit-overflow-scrolling: touch;
-    touch-action: pan-x pan-y; overscroll-behavior: contain;
+    flex: 1 1 0%;
+    min-height: 0;
+    overflow: auto;
+    background: white;
+    position: relative;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x pan-y;
+    overscroll-behavior: contain;
+    padding-bottom: max(22px, env(safe-area-inset-bottom, 0px));
+    scroll-padding-bottom: 22px;
   }
+  /* Dedicated vertical shortcuts stay available even after horizontal scrolling. */
+  .roster-scroll-shortcuts {
+    display: flex;
+    gap: 6px;
+    position: fixed;
+    z-index: 185;
+    right: calc(10px + env(safe-area-inset-right, 0px));
+    bottom: calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+  .roster-scroll-shortcuts button {
+    border: 1px solid rgba(255,255,255,.8);
+    background: rgba(0, 92, 201, .94);
+    color: white;
+    border-radius: 9px;
+    padding: 8px 10px;
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1;
+    box-shadow: 0 2px 8px #0002;
+    cursor: pointer;
+  }
+  .roster-scroll-shortcuts button:active {
+    background: #004998;
+  }
+  body.cloud-locked .roster-scroll-shortcuts { display: none; }
+
   table { border-collapse: separate; border-spacing: 0; width: max-content; table-layout: fixed; }
   th, td {
     border: .5px solid #d1d1d6; text-align: center; padding: 0;
@@ -127,6 +178,7 @@
   #rosterBody tr.drop-before > td { box-shadow: inset 0 3px 0 #007aff; }
   #rosterBody tr.drop-after > td { box-shadow: inset 0 -3px 0 #007aff; }
   .shift-select {
+    touch-action: pan-x pan-y;
     display: block; width: 100%; height: 100%; border: 0; background: transparent;
     -webkit-appearance: none; appearance: none; text-align: center;
     text-align-last: center; font-size: calc(var(--font-s) * var(--zoom));
@@ -260,6 +312,10 @@
   </table>
   <div id="emptyNote" class="empty-note">按「＋ 增員」開始排班，或使用「讀檔」載入班表。</div>
 </div>
+<nav class="roster-scroll-shortcuts" aria-label="上下捲動員工班表">
+  <button type="button" onclick="scrollRosterToEdge('top')" aria-label="捲動至第一位員工" title="第一位員工">↑ 最上</button>
+  <button type="button" onclick="scrollRosterToEdge('bottom')" aria-label="捲動至最後一位員工" title="最後一位員工">↓ 最後</button>
+</nav>
 <div id="shiftModal" class="modal">
   <div class="modal-content" role="dialog" aria-modal="true" aria-labelledby="shiftTitle">
     <h3 id="shiftTitle" style="margin-top:0;font-size:16px">自訂班別</h3>
@@ -864,6 +920,17 @@ function startPersonDrag(event) {
   document.addEventListener('pointercancel', onCancel);
   window.addEventListener('blur', onBlur);
   animationId = requestAnimationFrame(animate);
+}
+// Scroll only the roster grid; do not move the toolbar or lose the horizontal date.
+function scrollRosterToEdge(edge) {
+  const container = document.getElementById('tableContainer');
+  if (!container) return;
+  const bottom = Math.max(0, container.scrollHeight - container.clientHeight);
+  container.scrollTo({
+    top: edge === 'bottom' ? bottom : 0,
+    left: container.scrollLeft,
+    behavior: 'smooth'
+  });
 }
 init();
 </script>
