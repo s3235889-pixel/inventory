@@ -47,9 +47,14 @@ function snapshot(){
   const values=m.shifts?.[name]||[];
   monthShifts[name]=Array.from({length:daysInMonth()},(_,i)=>String(values[i]||""));
  }
- return {order:[...m.order],shifts:monthShifts,month_start:firstDate()};
+ const weeklyOffRules={};
+ for(const name of m.order){
+  const days=m.weeklyOffRules?.[name];
+  if(Array.isArray(days)&&days.length)weeklyOffRules[name]=[...new Set(days)].sort((a,b)=>a-b);
+ }
+ return {order:[...m.order],shifts:monthShifts,weekly_off_rules:weeklyOffRules,month_start:firstDate()};
 }
-function fingerprint(s){return JSON.stringify({order:s.order,shifts:s.shifts});}
+function fingerprint(s){return JSON.stringify({order:s.order,shifts:s.shifts,weekly_off_rules:s.weekly_off_rules});}
 // Remove the redundant right-hand staff reference column from both screen and image export.
 // Keep the left sticky name column, shift cells, and the monthly leave-statistics column.
 const noRightNameStyle=document.createElement("style");
@@ -98,7 +103,7 @@ async function saveMonth(){
  dirty=false;report("正在同步…");
  try{
   const value=await api("save",{branch_id:branch.id,month_start:payload.month_start,
-    expected_revision:expected,order:payload.order,shifts:payload.shifts});
+    expected_revision:expected,order:payload.order,shifts:payload.shifts,weekly_off_rules:payload.weekly_off_rules});
   revision=Number(value.revision);
   lastSynced=sent;
   report("已儲存到雲端 ✓");
@@ -124,12 +129,13 @@ async function readMonth(y,m){
  try{
   const value=await api("month",{branch_id:active.id,month_start:firstDate(y,m)});
   currentYear=y;currentMonth=m;rosterDB={};
-  rosterDB[monthKeyOf(y,m)]={order:value.order||[],shifts:value.shifts||{}};
+  rosterDB[monthKeyOf(y,m)]={order:value.order||[],shifts:value.shifts||{},weeklyOffRules:value.weekly_off_rules||{}};
   revision=Number(value.revision||0);
   historyStack=[];updateUndoButton();
   view.start=1;view.end=daysInMonth();view.all=true;
   dirty=false;blocked=false;
   refreshFromMemory();lastSynced=fingerprint(snapshot());
+  window.dispatchEvent(new Event("roster:month-loaded"));
   report("班表已載入 ✓");
  }catch(e){report(e.message);throw e;}
  finally{loading=false;busy=false;lockUi();}
@@ -137,7 +143,8 @@ async function readMonth(y,m){
 function mapType(t){
  const fallback=defaultShifts.find(item=>item.val===t.code);
  return {val:t.code,label:t.label,bgColor:t.bg_color ||fallback?.bgColor,
-   isCustom:t.is_custom,isOff:t.is_off};
+   isCustom:Boolean(t.is_custom),isOff:Boolean(t.is_off),
+   isFavorite:Boolean(t.is_favorite),sortOrder:Number(t.sort_order||0)};
 }
 async function readBranch(branch){
  if(!branch)return;
@@ -154,6 +161,7 @@ async function readBranch(branch){
   document.body.classList.remove("cloud-locked");
   $("cloudLogin").hidden=true;
   $("cloudBranch").value=branch.id;
+  window.dispatchEvent(new Event("roster:branch-loaded"));
   report(branch.role==="viewer"?"只讀模式":"免登入雲端同步 ✓");
  }finally{loading=false;busy=false;lockUi();}
 }
@@ -254,5 +262,25 @@ const oldApplyZoom=window.applyZoom;
 window.applyZoom=function(value){oldApplyZoom(value);if(!loading)savePrefs();};
 window.addEventListener("online",()=>{if(dirty&&!blocked)void saveMonth();});
 window.addEventListener("pagehide",()=>{if(dirty)console.warn("Roster has unsynced edits; export JSON before leaving.");});
+// Expose only the authenticated share-link API wrapper; the random secret stays
+// confined to this closure and is never placed in the public source code.
+window.rosterCloudBridge={
+  canEdit:()=>allowed(),
+  getBranch:()=>active,
+  hasUnsaved:()=>dirty||saving||blocked,
+  ensureSaved:()=>ensureSaved(),
+  request:(action,data={})=>{
+    if(!allowed())return Promise.reject(Error("目前沒有編輯權限"));
+    return api(action,{branch_id:active.id,...data});
+  },
+  setShiftTypes:(items)=>{
+    if(!active)return;
+    syncCurrentViewToDB();
+    shifts=items.map(mapType);
+    if(!shifts.some(item=>item.val===""))shifts.unshift(JSON.parse(JSON.stringify(defaultShifts[0])));
+    renderShiftList();
+    refreshFromMemory();
+  }
+};
 void start();
 })();
