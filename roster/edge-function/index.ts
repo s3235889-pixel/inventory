@@ -39,17 +39,20 @@ async function loadBranches(key:any) {
  return ensure(await query);
 }
 async function listShifts(branchId:string){
- return ensure(await db.from("roster_shift_types").select("code,label,bg_color,is_off,is_custom,sort_order").eq("branch_id",branchId).order("sort_order"));
+ const items=ensure(await db.from("roster_shift_types").select("code,label,bg_color,is_off,is_custom,is_favorite,sort_order").eq("branch_id",branchId).order("sort_order")) as any[];
+ const group=(s:any)=>s.code===""?-1:s.is_favorite?0:s.label.startsWith("木")?1:2;
+ return items.sort((a,b)=>group(a)-group(b) || a.sort_order-b.sort_order || a.label.localeCompare(b.label,"zh-Hant"));
 }
 async function settings(branchId:string){
  return ensure(await db.from("roster_display_settings").select("cell_width,name_width,zoom").eq("branch_id",branchId).maybeSingle());
 }
 async function loadMonth(branchId:string,month:string){
  const end=nextMonth(month);
- const [members,entries,rev]=await Promise.all([
+ const [members,entries,rev,fixedRules]=await Promise.all([
    db.from("roster_month_staff").select("sort_order,staff_id,roster_people(name)").eq("branch_id",branchId).eq("month_start",month).order("sort_order"),
    db.from("roster_shift_entries").select("staff_id,shift_date,shift_code,roster_people(name)").eq("branch_id",branchId).gte("shift_date",month).lt("shift_date",end),
-   db.from("roster_month_revisions").select("revision").eq("branch_id",branchId).eq("month_start",month).maybeSingle()
+   db.from("roster_month_revisions").select("revision").eq("branch_id",branchId).eq("month_start",month).maybeSingle(),
+   db.from("roster_month_fixed_preoff").select("staff_id,weekdays").eq("branch_id",branchId).eq("month_start",month)
  ]);
  const order:string[]=[];const byName:Record<string,string[]>={};
  for(const row of ensure(members) as any[]){
@@ -65,7 +68,13 @@ async function loadMonth(branchId:string,month:string){
    const people=ensure(await db.from("roster_people").select("name").eq("branch_id",branchId).eq("is_active",true).order("sort_order")) as any[];
    for(const p of people)if(!order.includes(p.name)){order.push(p.name);byName[p.name]=[];}
  }
- return {order,shifts:byName,revision:Number((ensure(rev) as any)?.revision||0)};
+ const ids=new Map((ensure(members) as any[]).map((m:any)=>[m.staff_id,m.roster_people?.name]));
+ const weeklyOffRules:Record<string,number[]>={};
+ for(const rule of (ensure(fixedRules) as any[])){
+   const name=ids.get(rule.staff_id);
+   if(typeof name==="string") weeklyOffRules[name]=(rule.weekdays||[]).map(Number);
+ }
+ return {order,shifts:byName,weekly_off_rules:weeklyOffRules,revision:Number((ensure(rev) as any)?.revision||0)};
 }
 async function handler(req:Request):Promise<Response>{
  const origin=req.headers.get("Origin");
@@ -96,20 +105,56 @@ async function handler(req:Request):Promise<Response>{
    if(input.order.length>200||Object.keys(input.shifts).length>250)return result({error:"Too much data"},413,origin);
    const rev=Number(input.expected_revision);
    if(!Number.isSafeInteger(rev)||rev<0)return result({error:"Invalid revision"},400,origin);
-   const next=ensure(await db.rpc("roster_save_month_by_link",{
+   const fixedRules=input.weekly_off_rules??{};
+   if(!fixedRules||typeof fixedRules!=="object"||Array.isArray(fixedRules))return result({error:"Invalid weekly off rules"},400,origin);
+   const next=ensure(await db.rpc("roster_save_month_v2_by_link",{
      p_key_hash:hash,p_branch_id:branch,p_month_start:input.month_start,
-     p_expected_revision:rev,p_order:input.order,p_shifts:input.shifts
+     p_expected_revision:rev,p_order:input.order,p_shifts:input.shifts,
+     p_fixed_preoffs:fixedRules
    }));
    return result({revision:next},200,origin);
   }
   if(action==="add_shift"){
    if(!valString(input.label,100)||!input.label.trim()||!/^#[0-9a-f]{6}$/i.test(input.bg_color))return result({error:"Invalid shift"},400,origin);
    const code="custom-"+crypto.randomUUID();
-   ensure(await db.from("roster_shift_types").insert({branch_id:branch,code,label:input.label.trim(),bg_color:input.bg_color,is_off:input.label.includes("休"),is_custom:true,sort_order:50}));
+   const previous=ensure(await db.from("roster_shift_types").select("sort_order").eq("branch_id",branch).order("sort_order",{ascending:false}).limit(1)) as any[];
+   ensure(await db.from("roster_shift_types").insert({
+     branch_id:branch,code,label:input.label.trim(),bg_color:input.bg_color,
+     is_off:Boolean(input.is_off),is_custom:true,is_favorite:Boolean(input.is_favorite),
+     sort_order:(Number(previous[0]?.sort_order||0)+1)
+   }));
+   return result({shift_types:await listShifts(branch)},200,origin);
+  }
+  if(action==="edit_shift"){
+   if(!valString(input.code,100)||input.code==="" ||
+      !valString(input.label,100)||!input.label.trim() ||
+      !/^#[0-9a-f]{6}$/i.test(input.bg_color) ||
+      typeof input.is_off!=="boolean"||typeof input.is_favorite!=="boolean")return result({error:"Invalid shift data"},400,origin);
+   const isOff=["off","pre_off"].includes(input.code)?true:input.is_off;
+   const updated=ensure(await db.from("roster_shift_types").update({
+     label:input.label.trim(),bg_color:input.bg_color,
+     is_off:isOff,is_favorite:input.is_favorite
+   }).eq("branch_id",branch).eq("code",input.code).select("code")) as any[];
+   if(!updated.length)return result({error:"Shift does not exist"},404,origin);
+   return result({shift_types:await listShifts(branch)},200,origin);
+  }
+  if(action==="favorite_shift"){
+   if(!valString(input.code,100)||input.code==="" ||typeof input.is_favorite!=="boolean")return result({error:"Invalid favorite"},400,origin);
+   const updated=ensure(await db.from("roster_shift_types").update({is_favorite:input.is_favorite}).eq("branch_id",branch).eq("code",input.code).select("code")) as any[];
+   if(!updated.length)return result({error:"Shift does not exist"},404,origin);
+   return result({shift_types:await listShifts(branch)},200,origin);
+  }
+  if(action==="reorder_shifts"){
+   const codes=input.codes;
+   if(!Array.isArray(codes)||codes.length>300||codes.some((code:any)=>typeof code!=="string"||code.length>100)||
+      new Set(codes).size!==codes.length)return result({error:"Invalid shift ordering"},400,origin);
+   ensure(await db.rpc("roster_reorder_shift_types_by_link",{p_key_hash:hash,p_branch_id:branch,p_codes:codes}));
    return result({shift_types:await listShifts(branch)},200,origin);
   }
   if(action==="delete_shift"){
    if(!valString(input.code,100)||!input.code.startsWith("custom-"))return result({error:"Invalid shift code"},400,origin);
+   const used=ensure(await db.from("roster_shift_entries").select("staff_id").eq("branch_id",branch).eq("shift_code",input.code).limit(1)) as any[];
+   if(used.length)return result({error:"這個班別已有排班紀錄，請直接修改名稱或顏色。"},409,origin);
    ensure(await db.from("roster_shift_types").delete().eq("branch_id",branch).eq("code",input.code).eq("is_custom",true));
    return result({shift_types:await listShifts(branch)},200,origin);
   }
