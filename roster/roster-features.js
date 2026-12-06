@@ -352,7 +352,7 @@
       const button=make("button","roster-shift-trigger");
       button.type="button";
       button.setAttribute("aria-label",sel.getAttribute("aria-label")||"搜尋班別");
-      const text=sel.selectedOptions[0]?.textContent?.trim()||"＋";
+      const text=sel.selectedOptions[0]?.textContent?.trim()||"";
       button.textContent=text;
       button.addEventListener("click",()=>{
         if(!canEdit())return;
@@ -368,7 +368,7 @@
       const button=select.parentElement?.querySelector(".roster-shift-trigger");
       if(!button)continue;
       const item=byCode(select.value);
-      button.textContent=item?.label||select.selectedOptions[0]?.textContent?.trim()||"＋";
+      button.textContent=item?.label||select.selectedOptions[0]?.textContent?.trim()||"";
       button.disabled=!canEdit();
     }
   }
@@ -405,7 +405,7 @@
     for(const code of recentCodes())add(byCode(code));
     if(pickerSelect?.value)add(byCode(pickerSelect.value));
     for(const item of ordered)add(item);
-    return found.slice(0,9);
+    return found.slice(0,12);
   }
   function positionPicker(){
     if(picker.hidden||!pickerSelect?.isConnected)return;
