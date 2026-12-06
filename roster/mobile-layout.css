@@ -130,3 +130,65 @@
   .mobile-quickbar button { font-size:11px; padding:6px 7px; }
   .mobile-quickbar #mobileStaffCount { font-size:10px; }
 }
+
+
+/* 2026-12: Mobile uses ONE vertical scroll (the web page) instead of
+   a fixed-height body plus a second scroll pane for employee rows.
+   The roster container retains horizontal scrolling for dates. */
+@media (max-width: 950px) {
+  html {
+    height: auto;
+    min-height: 100%;
+    overflow-x: clip;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+  body {
+    display: block;
+    height: auto;
+    min-height: 100vh;
+    min-height: 100dvh;
+    overflow: visible;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior-y: auto;
+  }
+  .toolbar,
+  body.roster-tools-open .toolbar {
+    max-height: none;
+    overflow: visible;
+    overscroll-behavior-y: auto;
+    -webkit-overflow-scrolling: auto;
+  }
+  .toolbar .header-nav,
+  body.roster-tools-open .toolbar .header-nav,
+  body.roster-tools-open .toolbar .mobile-quickbar {
+    position: relative;
+    top: auto;
+  }
+  .table-container {
+    display: block;
+    flex: none;
+    width: 100%;
+    height: auto;
+    min-height: 0;
+    max-height: none;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    overscroll-behavior-y: auto;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-x pan-y;
+    padding-bottom: max(70px, calc(56px + env(safe-area-inset-bottom, 0px)));
+    scroll-padding-bottom: 0;
+  }
+  /* The header moves naturally with the full page, while names remain
+     pinned horizontally during date-column scrolling. */
+  #rosterTable thead { position: static; }
+  #rosterTable td:first-child,
+  #rosterTable th:first-child {
+    position: sticky;
+    left: 0;
+  }
+  #rosterTable th:first-child { z-index: 135; }
+  #rosterTable td:first-child { z-index: 110; }
+}
