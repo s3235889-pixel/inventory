@@ -68,3 +68,136 @@ table.exporting .roster-shift-trigger {display:none !important}
  .roster-feature-weekdays {grid-template-columns:repeat(4,minmax(0,1fr))}
  .roster-feature-picker {max-height:83dvh}
 }
+
+
+/* Compact non-modal quick shift picker.
+   Unlike the old .roster-feature-overlay it does not dim or lock the page. */
+.roster-quick-picker {
+  position: fixed;
+  z-index: 2600;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  width: min(356px, calc(100vw - 16px));
+  max-height: min(38dvh, 286px);
+  padding: 10px;
+  border: 1px solid #dce0e8;
+  border-radius: 14px;
+  background: #fff;
+  color: #20232c;
+  box-shadow: 0 10px 28px #19273e30, 0 3px 8px #17203315;
+  -webkit-overflow-scrolling: touch;
+  overflow: hidden;
+}
+.roster-quick-picker[hidden],
+.roster-quick-search[hidden] { display: none !important; }
+.roster-quick-header {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex: 0 0 auto;
+  min-height: 31px;
+}
+.roster-quick-title {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.roster-quick-header .roster-feature-close {
+  padding: 3px 8px;
+  border-radius: 7px;
+  font-size: 18px;
+}
+.roster-quick-search {
+  flex: 0 0 auto;
+  min-height: 35px;
+  padding: 5px 9px;
+  font-size: 16px; /* iPhone: avoid browser zoom-on-focus */
+  border-radius: 8px;
+}
+.roster-quick-options {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: minmax(37px, max-content);
+  align-content: start;
+  gap: 5px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  padding: 1px 1px 2px;
+}
+.roster-quick-option {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 37px;
+  padding: 5px 4px;
+  gap: 4px;
+  border: 1px solid #e1e4e9;
+  border-radius: 8px;
+  background: #f8f9fb;
+  font-size: 12px;
+  line-height: 1.3;
+  color: #252831;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.roster-quick-option:active { background: #e7efff; }
+.roster-quick-option[aria-pressed="true"] {
+  background: #eaf3ff;
+  border-color: #4e8de2;
+  box-shadow: inset 0 0 0 1px #4e8de2;
+}
+.roster-quick-dot {
+  display: block;
+  width: 10px;
+  height: 10px;
+  flex: 0 0 10px;
+  border: 1px solid #b7bdc5;
+  border-radius: 3px;
+}
+.roster-quick-option-text {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.roster-quick-star {
+  flex: 0 0 auto;
+  font-size: 10px;
+  color: #a27b00;
+}
+.roster-quick-more {
+  display: block;
+  flex: 0 0 auto;
+  align-self: stretch;
+  min-height: 29px;
+  border: 0;
+  border-radius: 7px;
+  background: #eaf2fd;
+  color: #155ca4;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+@media (max-width: 380px) {
+  .roster-quick-picker {
+    max-height: min(39dvh, 270px);
+    padding: 8px;
+    gap: 6px;
+  }
+  .roster-quick-option {
+    font-size: 11px;
+    gap: 3px;
+  }
+}
