@@ -235,6 +235,7 @@
   #cloudStatus {flex:1;color:#475569;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
   .cloud-busy .shift-select {opacity:.65}
 </style>
+<link rel="stylesheet" href="./mobile-layout.css?v=20261206-long-1">
 </head>
 <body class="cloud-locked">
 <div class="cloud-login-screen" id="cloudLogin">
@@ -263,6 +264,13 @@
     <button class="action-btn" type="button" id="cloudRefreshBtn">↻ 更新</button>
     <button class="action-btn" type="button" id="cloudLogoutBtn">登出</button>
   </div>
+  <div class="mobile-quickbar" role="toolbar" aria-label="手機長螢幕班表快捷工具">
+  <button type="button" id="mobileWeekBtn" onclick="showSevenDays()">7 天</button>
+  <button type="button" id="mobileMonthBtn" onclick="showFullMonth()">全月</button>
+  <button type="button" id="mobileFitBtn" aria-pressed="true">✓ 全員適配</button>
+  <button type="button" id="mobileToolsBtn" aria-expanded="false" aria-controls="mobileOptionalTools">⚙ 工具</button>
+  <span id="mobileStaffCount" aria-live="polite">0 人</span>
+</div>
   <div class="controls">
     <button class="action-btn" onclick="addNewPerson()">＋ 增員</button>
     <button class="action-btn btn-custom" onclick="openModal()">⚙️ 班別</button>
@@ -935,6 +943,7 @@ function scrollRosterToEdge(edge) {
 init();
 </script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.95.3/dist/umd/supabase.min.js"></script>
-<script src="./cloud.js"></script>
+<script src="./cloud.js?v=20261206-long-1"></script>
+<script src="./mobile-layout.js?v=20261206-long-1"></script>
 </body>
 </html>
