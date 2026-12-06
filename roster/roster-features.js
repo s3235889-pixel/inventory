@@ -415,6 +415,8 @@
     const viewport=window.visualViewport;
     const topEdge=viewport?.offsetTop||0;
     const viewportHeight=viewport?.height||window.innerHeight;
+    // Keep the picker compact even when the iPhone keyboard is visible.
+    picker.style.maxHeight=Math.max(140,Math.min(286,Math.floor(viewportHeight*0.42)))+"px";
     const bottomEdge=topEdge+viewportHeight;
     const width=Math.min(window.innerWidth-16,356);
     picker.style.width=width+"px";
@@ -509,7 +511,14 @@
   // Let the document keep its normal scrolling; dismiss a small popover
   // when a user scrolls the roster or the date columns.
   window.addEventListener("scroll",event=>{
-    if(!picker.hidden && !picker.contains(event.target))closePicker();
+    if(picker.hidden||picker.contains(event.target))return;
+    // iOS may scroll the visual viewport when focusing the explicit search box.
+    // Reposition instead of unexpectedly dismissing the search UI.
+    if(pickerExpanded&&document.activeElement===el("shiftPickerSearch")){
+      requestAnimationFrame(positionPicker);
+      return;
+    }
+    closePicker();
   },true);
   window.addEventListener("resize",()=>{
     if(!picker.hidden)requestAnimationFrame(positionPicker);
