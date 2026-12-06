@@ -511,7 +511,7 @@
   // Let the document keep its normal scrolling; dismiss a small popover
   // when a user scrolls the roster or the date columns.
   window.addEventListener("scroll",event=>{
-    if(picker.hidden||picker.contains(event.target))return;
+    if(picker.hidden||(event.target instanceof Node&&picker.contains(event.target)))return;
     // iOS may scroll the visual viewport when focusing the explicit search box.
     // Reposition instead of unexpectedly dismissing the search UI.
     if(pickerExpanded&&document.activeElement===el("shiftPickerSearch")){
