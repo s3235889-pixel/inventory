@@ -97,15 +97,23 @@
 
   // A searchable picker replaces the OS's unsearchable select *visually*.
   // The original select stays in the DOM so JSON/image export and cloud sync work.
-  const picker=make("div","roster-feature-overlay");picker.id="shiftPickerModal";
+  // Non-modal popover: a few quick chips near the tapped cell. It never
+  // covers the entire screen or blocks normal vertical/horizontal scrolling.
+  const picker=make("div","roster-quick-picker");
+  picker.id="shiftPickerModal";
+  picker.hidden=true;
+  picker.setAttribute("role","dialog");
+  picker.setAttribute("aria-modal","false");
+  picker.setAttribute("aria-labelledby","shiftPickerTitle");
   picker.innerHTML=[
-    '<section class="roster-feature-picker" role="dialog" aria-modal="true" aria-labelledby="shiftPickerTitle">',
-      '<div class="roster-feature-title"><span id="shiftPickerTitle">選擇班別</span>',
-      '<button type="button" id="shiftPickerClose" class="roster-feature-close" aria-label="關閉">×</button></div>',
-      '<input id="shiftPickerSearch" type="search" class="roster-feature-input" placeholder="搜尋班別名稱或代碼，如：木、10、預休" aria-label="快速查詢班別">',
-      '<div id="shiftPickerList" class="roster-picker-options"></div>',
-      '<p class="roster-feature-hint">★ 常用班別置頂，木字頭班別集中；也可以清空當天班別。</p>',
-    '</section>'
+    '<div class="roster-quick-header">',
+      '<strong id="shiftPickerTitle" class="roster-quick-title">快速選擇班別</strong>',
+      '<button type="button" id="shiftPickerClose" class="roster-feature-close" aria-label="關閉選班">×</button>',
+    '</div>',
+    '<input id="shiftPickerSearch" type="search" class="roster-feature-input roster-quick-search" ',
+      'placeholder="搜尋名稱或代碼，例如：木、10、預休" aria-label="搜尋其他班別" hidden>',
+    '<div id="shiftPickerList" class="roster-quick-options" role="group" aria-label="選擇班別"></div>',
+    '<button type="button" id="shiftPickerMore" class="roster-quick-more">⌕ 搜尋／更多班別</button>'
   ].join("");
   document.body.append(picker);
 
@@ -364,38 +372,111 @@
       button.disabled=!canEdit();
     }
   }
+  // A short, branch-specific recent-use list is kept on this device.
+  // Only shift codes are saved; no employee names or roster records.
+  let pickerExpanded=false;
+  const recentBase="Roster_QuickShiftCodes_v1";
+  function recentKey(){
+    return recentBase+"_"+(cloud()?.getBranch()?.id||"local");
+  }
+  function recentCodes(){
+    try{
+      const v=JSON.parse(localStorage.getItem(recentKey())||"[]");
+      return Array.isArray(v)?v.filter(code=>typeof code==="string").slice(0,10):[];
+    }catch(error){return [];}
+  }
+  function rememberShift(code){
+    if(!code)return;
+    try{
+      const codes=[code,...recentCodes().filter(item=>item!==code)].slice(0,10);
+      localStorage.setItem(recentKey(),JSON.stringify(codes));
+    }catch(error){/* The picker remains usable when storage is disabled. */}
+  }
+  function quickShifts(){
+    const found=[],seen=new Set(),add=item=>{
+      if(!item||seen.has(item.val))return;
+      seen.add(item.val);found.push(item);
+    };
+    add(byCode(""));
+    add(byCode("off"));
+    add(byCode("pre_off"));
+    const ordered=sortedShifts();
+    for(const item of ordered)if(item.isFavorite)add(item);
+    for(const code of recentCodes())add(byCode(code));
+    if(pickerSelect?.value)add(byCode(pickerSelect.value));
+    for(const item of ordered)add(item);
+    return found.slice(0,9);
+  }
+  function positionPicker(){
+    if(picker.hidden||!pickerSelect?.isConnected)return;
+    const anchor=pickerSelect.parentElement?.querySelector(".roster-shift-trigger")||pickerSelect.parentElement;
+    if(!anchor)return;
+    const rect=anchor.getBoundingClientRect();
+    const viewport=window.visualViewport;
+    const topEdge=viewport?.offsetTop||0;
+    const viewportHeight=viewport?.height||window.innerHeight;
+    const bottomEdge=topEdge+viewportHeight;
+    const width=Math.min(window.innerWidth-16,356);
+    picker.style.width=width+"px";
+    const panelHeight=picker.getBoundingClientRect().height;
+    const below=rect.bottom+7;
+    const above=rect.top-panelHeight-7;
+    const ideal=below+panelHeight<=bottomEdge-8?below:above;
+    const top=Math.min(bottomEdge-panelHeight-8,Math.max(topEdge+8,ideal));
+    const left=Math.min(window.innerWidth-width-8,Math.max(8,rect.left-12));
+    picker.style.top=Math.max(8,top)+"px";
+    picker.style.left=Math.max(8,left)+"px";
+  }
   function openPicker(select){
     if(!canEdit())return;
     pickerSelect=select;
+    pickerExpanded=false;
     const name=select.closest("tr")?.dataset.personName||"員工";
     const day=Number(select.dataset.dayIndex)+1;
     el("shiftPickerTitle").textContent=name+"｜"+currentMonth+"月"+day+"日";
-    el("shiftPickerSearch").value="";
+    const search=el("shiftPickerSearch");
+    search.value="";
+    search.hidden=true;
+    el("shiftPickerMore").textContent="⌕ 搜尋／更多班別";
+    picker.hidden=false;
     renderPicker();
-    picker.classList.add("visible");
-    el("shiftPickerSearch").focus();
+    // Do not auto-focus the search field: on iPhone that would bring up the
+    // keyboard and shrink the available roster space.
+    requestAnimationFrame(positionPicker);
   }
-  function closePicker(){pickerSelect=null;picker.classList.remove("visible");}
+  function closePicker(){
+    pickerSelect=null;
+    pickerExpanded=false;
+    picker.hidden=true;
+    el("shiftPickerSearch").value="";
+  }
   function renderPicker(){
     const list=el("shiftPickerList");
     if(!list)return;
     list.replaceChildren();
+    const blank=byCode("");
     const q=el("shiftPickerSearch").value;
-    const blank=shifts.find(s=>s.val==="");
     const all=[...(blank?[blank]:[]),...sortedShifts()];
-    const options=all.filter(s=>shiftMatches(s,q));
-    if(!options.length){list.append(make("div","roster-feature-hint","沒有符合的班別"));return;}
+    const options=pickerExpanded?all.filter(s=>shiftMatches(s,q)):quickShifts();
+    if(!options.length){
+      list.append(make("div","roster-feature-hint","沒有符合的班別"));
+      requestAnimationFrame(positionPicker);
+      return;
+    }
     for(const item of options){
-      const button=make("button","roster-picker-option");
+      const button=make("button","roster-quick-option");
       button.type="button";
+      button.title=item.val===""?"清空班別":item.label;
       button.setAttribute("aria-pressed",String(pickerSelect?.value===item.val));
-      const swatch=make("span","roster-swatch");swatch.style.backgroundColor=colorOf(item);
-      const text=make("span","",item.val===""?"清空班別":item.label);
-      button.append(swatch,text);
-      if(item.isFavorite)button.append(make("span","roster-star","★ 常用"));
+      const dot=make("span","roster-quick-dot");
+      dot.style.backgroundColor=colorOf(item);
+      const text=make("span","roster-quick-option-text",item.val===""?"清空":item.label);
+      button.append(dot,text);
+      if(item.isFavorite)button.append(make("span","roster-quick-star","★"));
       button.addEventListener("click",()=>chooseShift(item.val));
       list.append(button);
     }
+    requestAnimationFrame(positionPicker);
   }
   function chooseShift(code){
     const sel=pickerSelect;
@@ -406,12 +487,36 @@
       sel.value=code;
       sel.dispatchEvent(new Event("change",{bubbles:true}));
     }
+    rememberShift(code);
     closePicker();
     updateTriggers();
   }
+  el("shiftPickerMore").addEventListener("click",()=>{
+    pickerExpanded=!pickerExpanded;
+    const search=el("shiftPickerSearch");
+    search.hidden=!pickerExpanded;
+    search.value="";
+    el("shiftPickerMore").textContent=pickerExpanded?"‹ 返回快速選擇":"⌕ 搜尋／更多班別";
+    renderPicker();
+    if(pickerExpanded)search.focus();
+  });
   el("shiftPickerSearch").addEventListener("input",renderPicker);
   el("shiftPickerClose").addEventListener("click",closePicker);
-  picker.addEventListener("click",e=>{if(e.target===picker)closePicker();});
+  document.addEventListener("pointerdown",event=>{
+    if(!picker.hidden && !picker.contains(event.target) &&
+       !event.target.closest(".roster-shift-trigger"))closePicker();
+  },true);
+  // Let the document keep its normal scrolling; dismiss a small popover
+  // when a user scrolls the roster or the date columns.
+  window.addEventListener("scroll",event=>{
+    if(!picker.hidden && !picker.contains(event.target))closePicker();
+  },true);
+  window.addEventListener("resize",()=>{
+    if(!picker.hidden)requestAnimationFrame(positionPicker);
+  },{passive:true});
+  window.visualViewport?.addEventListener("resize",()=>{
+    if(!picker.hidden)requestAnimationFrame(positionPicker);
+  },{passive:true});
 
   // Fixed monthly pre-off controls; selection persists in the month in Supabase.
   function openWeeklyOff(){
@@ -523,7 +628,7 @@
   });
   document.addEventListener("keydown",e=>{
     if(e.key!=="Escape")return;
-    if(picker.classList.contains("visible"))closePicker();
+    if(!picker.hidden)closePicker();
     else if(weeklyModal.classList.contains("visible"))closeWeeklyOff();
     else if(shiftModal.style.display==="flex")closeShiftModal();
   });
