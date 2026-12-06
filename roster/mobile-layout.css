@@ -1,0 +1,132 @@
+/* Portrait, tall-screen roster mode. Toolbars collapse; employee grid receives the height. */
+.mobile-quickbar { display:none; }
+@media (max-width: 700px) and (orientation: portrait) {
+  :root { --left-w: 104px; --stat-w: 56px; }
+  html, body { min-height:0; }
+  body { height:100dvh; min-height:0; }
+  .toolbar {
+    flex:0 0 auto;
+    max-height:none;
+    overflow:visible;
+    background:#fff;
+  }
+  .toolbar .header-nav {
+    position:relative;
+    top:auto;
+    z-index:160;
+    padding:5px 8px;
+    min-height:42px;
+  }
+  .toolbar .header-nav h2 { font-size:15px; }
+  .toolbar .header-nav .action-btn { padding:7px 9px; font-size:12px; }
+  .cloud-strip {
+    min-height:33px;
+    gap:5px;
+    padding:3px 8px;
+  }
+  #cloudStatus { font-size:11px; min-width:0; }
+  #cloudBranch { max-width:95px !important; min-width:72px; font-size:12px; }
+  .cloud-strip .action-btn { padding:5px 6px; font-size:11px; }
+  .mobile-quickbar {
+    display:flex;
+    flex:0 0 auto;
+    gap:5px;
+    align-items:center;
+    min-height:41px;
+    padding:5px 8px;
+    border-bottom:1px solid #dedee4;
+    background:#fff;
+    overflow-x:auto;
+    scrollbar-width:none;
+    white-space:nowrap;
+  }
+  .mobile-quickbar::-webkit-scrollbar { display:none; }
+  .mobile-quickbar button {
+    display:inline-flex;
+    align-items:center;
+    justify-content:center;
+    white-space:nowrap;
+    flex:0 0 auto;
+    border:1px solid #d0d7e2;
+    border-radius:8px;
+    background:#f3f6fa;
+    color:#184579;
+    padding:6px 8px;
+    min-height:30px;
+    font-size:12px;
+    font-weight:600;
+    cursor:pointer;
+  }
+  .mobile-quickbar button[aria-pressed="true"] {
+    background:#dcecff;
+    color:#064ea4;
+    border-color:#83adf8;
+  }
+  .mobile-quickbar #mobileToolsBtn { background:#f8f8fb; color:#444; }
+  .mobile-quickbar #mobileStaffCount {
+    flex:1 0 auto;
+    min-width:35px;
+    text-align:right;
+    font-size:11px;
+    font-weight:600;
+    color:#666;
+  }
+  /* Settings are present but collapsed by default, instead of occupying half the phone. */
+  .toolbar > .controls,
+  .toolbar > .range-area,
+  .toolbar > .range-buttons,
+  .toolbar > .setting-area,
+  .toolbar > .drag-tip { display:none; }
+  body.roster-tools-open .toolbar {
+    max-height:min(66dvh, 560px);
+    overflow-y:auto;
+    overflow-x:hidden;
+    -webkit-overflow-scrolling:touch;
+    overscroll-behavior-y:contain;
+  }
+  body.roster-tools-open .toolbar > .controls,
+  body.roster-tools-open .toolbar > .range-area,
+  body.roster-tools-open .toolbar > .range-buttons,
+  body.roster-tools-open .toolbar > .setting-area { display:flex; }
+  body.roster-tools-open .toolbar > .drag-tip { display:block; }
+  body.roster-tools-open .toolbar .header-nav {
+    position:sticky;
+    top:0;
+    z-index:161;
+    background:#fff;
+  }
+  body.roster-tools-open .toolbar .mobile-quickbar {
+    position:sticky;
+    top:42px;
+    z-index:160;
+  }
+  .table-container {
+    flex:1 1 0%;
+    min-height:0;
+    padding-bottom:max(58px, calc(45px + env(safe-area-inset-bottom,0px)));
+    scroll-padding-bottom:60px;
+    overflow:auto;
+    -webkit-overflow-scrolling:touch;
+    touch-action:pan-x pan-y;
+  }
+  #rosterTable td:first-child,
+  #rosterTable th:first-child { background:#f8f8fb; }
+  #rosterTable th.day-col, #rosterTable td.day-col { text-overflow:clip; }
+  .roster-scroll-shortcuts {
+    right:calc(7px + env(safe-area-inset-right,0px));
+    bottom:calc(9px + env(safe-area-inset-bottom,0px));
+    gap:4px;
+  }
+  .roster-scroll-shortcuts button {
+    padding:7px 8px;
+    font-size:11px;
+    border-radius:8px;
+  }
+  /* Make vertically stacked phone controls usable without obscuring the grid. */
+  .modal { align-items:center; }
+}
+@media (max-width:360px) and (orientation:portrait) {
+  .mobile-quickbar { gap:4px; padding:4px 6px; }
+  .mobile-quickbar button { font-size:11px; padding:6px 7px; }
+  .mobile-quickbar #mobileStaffCount { font-size:10px; }
+}
