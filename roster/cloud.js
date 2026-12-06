@@ -63,7 +63,7 @@ noRightNameStyle.textContent=[
  "#rosterTable td.stat-cell, #rosterTable thead th:last-child, "+
  "table.exporting td.stat-cell, table.exporting thead th:last-child {",
  "position:static;right:auto;left:auto;z-index:auto;",
- "border-left:.5px solid #d1d1d6;",
+ "border-left:0;",
  "width:calc(var(--stat-w) * var(--zoom));",
  "min-width:calc(var(--stat-w) * var(--zoom));",
  "max-width:calc(var(--stat-w) * var(--zoom));",
