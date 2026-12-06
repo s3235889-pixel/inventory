@@ -32,6 +32,7 @@ function guard(){if(allowed())return true;alert("目前尚未取得編輯權限�
 function lockUi(){
  readonly=active?.role==="viewer";
  for(const e of document.querySelectorAll(".shift-select"))e.disabled=readonly||busy||blocked;
+ for(const e of document.querySelectorAll(".roster-shift-trigger"))e.disabled=readonly||busy||blocked;
  for(const e of document.querySelectorAll(".drag-handle,.delete-person"))e.style.pointerEvents=readonly||busy||blocked?"none":"";
  for(const e of document.querySelectorAll(".controls button,.controls label[for='fileInput']")){
   if(e.id==="imageBtn"||e.textContent.includes("存檔"))continue;
