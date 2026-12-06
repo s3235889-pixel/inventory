@@ -5,6 +5,13 @@
 "use strict";
 const API = "https://xgsoumyjrasuopprrfzy.supabase.co/functions/v1/roster-share";
 const $ = id => document.getElementById(id);
+const loginForm=document.getElementById("cloudLoginForm");
+loginForm.innerHTML='<h1>☁️ 門市排班系統</h1>'+
+ '<p>免輸入帳號及密碼，使用管理者提供的專屬網址即可存取授權分店。</p>'+
+ '<p id="cloudLoginMsg" role="alert">正在連接雲端資料…</p>'+
+ '<button type="submit" class="action-btn">↻ 重試連線</button>'+
+ '<p>專屬連結具備資料存取權限，請勿公開轉傳。</p>';
+
 let key="", branches=[],active=null,readonly=false,loading=false,busy=false;
 let dirty=false,saving=false,revision=0,blocked=false,saveTimer=null,settingsTimer=null,lastSynced="";
 const monthKeyOf=(y,m)=>String(y)+"-"+String(m);
