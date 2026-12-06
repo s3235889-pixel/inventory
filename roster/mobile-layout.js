@@ -47,18 +47,22 @@
     }
 
     const people = el("rosterBody")?.rows.length || 0;
-    if (!people || container.clientHeight < 90) {
+    if (!people) {
       container.style.removeProperty("--cell-h");
       updateLabel();
       return;
     }
 
-    const padding = parseFloat(getComputedStyle(container).paddingBottom) || 0;
-    const usable = Math.max(0, container.clientHeight - padding - 3);
+    // The container now grows with the entire table; its height must NOT be used
+    // as the fitting target, or each recalculation would grow the rows again.
+    // Measure the table position in the document and the visible phone viewport.
+    const viewportHeight = window.visualViewport?.height || window.innerHeight;
+    const documentTop = container.getBoundingClientRect().top + window.scrollY;
+    const usable = Math.max(0, viewportHeight - documentTop - 16);
     const numberOfRows = people + 2; // Two fixed calendar header rows.
     // Do not make selects too short to tap. When staff exceed screen capacity,
     // ordinary vertical scrolling remains available.
-    const physicalHeight = Math.max(24, Math.min(44, Math.floor(usable / numberOfRows)));
+    const physicalHeight = Math.max(28, Math.min(44, Math.floor(usable / numberOfRows)));
     container.style.setProperty("--cell-h", (physicalHeight / safeZoom()).toFixed(3) + "px");
 
     updateLabel(numberOfRows * physicalHeight <= usable);
@@ -116,7 +120,9 @@
   }
   if (typeof ResizeObserver === "function") {
     const observer = new ResizeObserver(scheduleDensity);
-    observer.observe(container);
+    // Observe the toolbar (height changes when expanded); do not observe the
+    // auto-height grid, because its cell height is an output of this calculation.
+    observer.observe(document.querySelector(".toolbar") || container);
   }
   if (typeof viewport.addEventListener === "function") {
     viewport.addEventListener("change", scheduleDensity);
@@ -124,6 +130,23 @@
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) scheduleDensity();
   });
+
+  // On mobile, shortcuts scroll the whole document, not the date-column
+  // scroller. Horizontal position stays unchanged while moving vertically.
+  const originalScrollToEdge = window.scrollRosterToEdge;
+  window.scrollRosterToEdge = function (edge) {
+    if (!window.matchMedia("(max-width: 950px)").matches) {
+      return originalScrollToEdge?.(edge);
+    }
+    const bottom = Math.max(
+      0,
+      document.documentElement.scrollHeight - window.innerHeight
+    );
+    window.scrollTo({
+      top: edge === "bottom" ? bottom : 0,
+      behavior: "smooth"
+    });
+  };
 
   updateLabel();
   scheduleDensity();
