@@ -50,8 +50,37 @@ function snapshot(){
  return {order:[...m.order],shifts:monthShifts,month_start:firstDate()};
 }
 function fingerprint(s){return JSON.stringify({order:s.order,shifts:s.shifts});}
+// Remove the redundant right-hand staff reference column from both screen and image export.
+// Keep the left sticky name column, shift cells, and the monthly leave-statistics column.
+const noRightNameStyle=document.createElement("style");
+noRightNameStyle.textContent=[
+ "#rosterTable td.stat-cell, #rosterTable thead th:last-child {",
+ "position:static;right:auto;left:auto;z-index:auto;",
+ "border-left:.5px solid #d1d1d6;",
+ "width:calc(var(--stat-w) * var(--zoom));",
+ "min-width:calc(var(--stat-w) * var(--zoom));",
+ "max-width:calc(var(--stat-w) * var(--zoom));",
+ "}"
+].join("");
+document.head.append(noRightNameStyle);
+function removeRightReferenceName(){
+ const dateRow=$("dateRow"), dayRow=$("dayRow");
+ if(dateRow?.lastElementChild?.textContent==="人員" &&
+    dateRow.children.length>2) dateRow.lastElementChild.remove();
+ if(dayRow?.lastElementChild?.textContent==="人名" &&
+    dayRow.children.length>2) dayRow.lastElementChild.remove();
+ for(const row of $("rosterBody").rows){
+   const finalCell=row.lastElementChild;
+   if(finalCell && !finalCell.classList.contains("stat-cell"))
+     finalCell.remove();
+ }
+}
 const baseRender=window.renderCalendar;
-window.renderCalendar=function(...args){baseRender(...args);lockUi();};
+window.renderCalendar=function(...args){
+ baseRender(...args);
+ removeRightReferenceName();
+ lockUi();
+};
 function refreshFromMemory(){renderCalendar();lockUi();}
 function changed(){
  if(!active||readonly||loading)return;
