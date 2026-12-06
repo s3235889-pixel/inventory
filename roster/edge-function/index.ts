@@ -61,7 +61,7 @@ async function loadMonth(branchId:string,month:string){
    byName[n][Number(row.shift_date.slice(8,10))-1]=row.shift_code;
  }
  // For a never-entered month, display active personnel inherited from the branch.
- if(!order.length){
+ if(!order.length && !(ensure(rev) as any)){
    const people=ensure(await db.from("roster_people").select("name").eq("branch_id",branchId).eq("is_active",true).order("sort_order")) as any[];
    for(const p of people)if(!order.includes(p.name)){order.push(p.name);byName[p.name]=[];}
  }
