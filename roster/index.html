@@ -102,15 +102,7 @@
     min-width: calc(var(--left-w) * var(--zoom));
     max-width: calc(var(--left-w) * var(--zoom));
   }
-  td:last-child, th:last-child {
-    position: sticky; right: 0; background: #f2f2f7; z-index: 105;
-    border-left: 1.5px solid #8e8e93; text-overflow: ellipsis;
-    width: calc(var(--left-w) * var(--zoom));
-    min-width: calc(var(--left-w) * var(--zoom));
-    max-width: calc(var(--left-w) * var(--zoom));
-  }
   thead th:first-child { z-index: 135; }
-  thead th:last-child { z-index: 130; }
   .name-wrapper {
     display: flex; align-items: center; justify-content: space-between;
     width: 100%; height: 100%; padding: 0 calc(3px * var(--zoom));
@@ -521,13 +513,13 @@ function renderCalendar() {
   // day-col 僅加在日期/班別格子上；統計欄與姓名欄不受滑桿影響。
   $('dateRow').innerHTML = '<th>人員</th>' +
     visibleDays.map(day => `<th class="day-col">${day}</th>`).join('') +
-    '<th>全月休</th><th>人員</th>';
+    '<th>全月休</th>';
   $('dayRow').innerHTML = '<th>排序／操作</th>' +
     visibleDays.map(day => {
       const week = new Date(currentYear, currentMonth - 1, day).getDay();
       const color = week === 0 || week === 6 ? '#d70015' : 'inherit';
       return `<th class="day-col" style="color:${color}">${weekDays[week]}</th>`;
-    }).join('') + '<th>Σ</th><th>人名</th>';
+    }).join('') + '<th>Σ</th>';
   const body = $('rosterBody'); body.replaceChildren();
   rosterDB[key].order.forEach(name => {
     const row = document.createElement('tr'); row.dataset.personName = name;
@@ -558,8 +550,6 @@ function renderCalendar() {
       cell.append(select); row.append(cell);
     });
     const stat = document.createElement('td'); stat.className = 'stat-cell'; row.append(stat);
-    const right = document.createElement('td'); right.style.fontWeight = 'bold';
-    right.textContent = name; right.title = name; row.append(right);
     body.append(row); updateRowUI(row);
   });
   $('emptyNote').hidden = rosterDB[key].order.length > 0;
