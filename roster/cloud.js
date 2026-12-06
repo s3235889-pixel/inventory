@@ -54,7 +54,8 @@ function fingerprint(s){return JSON.stringify({order:s.order,shifts:s.shifts});}
 // Keep the left sticky name column, shift cells, and the monthly leave-statistics column.
 const noRightNameStyle=document.createElement("style");
 noRightNameStyle.textContent=[
- "#rosterTable td.stat-cell, #rosterTable thead th:last-child {",
+ "#rosterTable td.stat-cell, #rosterTable thead th:last-child, "+
+ "table.exporting td.stat-cell, table.exporting thead th:last-child {",
  "position:static;right:auto;left:auto;z-index:auto;",
  "border-left:.5px solid #d1d1d6;",
  "width:calc(var(--stat-w) * var(--zoom));",
