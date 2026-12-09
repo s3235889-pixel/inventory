@@ -14,7 +14,8 @@ export function toast(msg){const n=$("toast");n.textContent=String(msg||"操作�
 export function art(p){
  const artType=p.sku==="ICE-TARO-001"?"bowl":p.sku==="ICE-BALL-001"?"bowl balls":p.sku==="RAM-NOODLE-001"?"plate":p.sku==="RAM-SOUP-001"?"packet":p.sku==="RAM-CHASHU-001"?"meat":p.sku==="RAM-TONKOTSU-001"?"jar":p.category==="ice"?"bowl":"packet";
  const url=safeUrl(p.image_url);
- return url?'<img src="'+esc(url)+'" alt="'+esc(p.name)+' 商品照片" loading="lazy">':'<div class="product-art"><div class="art-shape '+artType+'"></div></div>';
+ const isGenerated=url.startsWith("https://s3235889-pixel.github.io/inventory/daying-shop/images/generated/");
+ return url?'<img src="'+esc(url)+'" alt="'+esc(p.name)+(isGenerated?' 食材示意圖':' 商品照片')+'" loading="lazy" decoding="async">'+(isGenerated?'<span class="product-photo-note">AI 生成示意圖</span>':''):'<div class="product-art"><div class="art-shape '+artType+'"></div></div>';
 }
 export function showDialog(html){$("dialogContent").innerHTML=html;const d=$("infoDialog");if(!d.open)d.showModal()}
 export function closeDialog(){$("infoDialog").close()}
