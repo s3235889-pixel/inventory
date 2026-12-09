@@ -1,1 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><title>大營商行・三色種子</title><path fill="#ac9ab1" d="M54 7c-3 17-18 21-23 33-7 18 1 28 9 34-3-20 6-25 19-32C77 31 70 18 54 7z"/><path fill="#9cae9f" d="M18 30c-13 18-10 42 6 54 14 11 29 11 44 2-22-1-27-13-34-26C28 48 20 44 18 30z"/><path fill="#d0bca9" d="M65 49c-16 3-23 13-22 24 2 12 14 17 27 10 18-10 25-20 23-32-9 9-17 8-28-2z"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 820 870" role="img" aria-label="大營商行原三色種子品牌標誌">
+<title>大營商行・原三色種子標誌輪廓</title>
+<defs>
+<linearGradient id="sage" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#aebbad"/><stop offset=".65" stop-color="#9ca99d"/><stop offset="1" stop-color="#8f9e91"/></linearGradient>
+<linearGradient id="lilac" x1="0" y1="1" x2="1" y2="0"><stop stop-color="#b9a9c0"/><stop offset=".55" stop-color="#a897b2"/><stop offset="1" stop-color="#948099"/></linearGradient>
+<linearGradient id="sand" x1="0" y1=".5" x2="1" y2=".5"><stop stop-color="#c7b6a5"/><stop offset=".5" stop-color="#d5c2b1"/><stop offset="1" stop-color="#bda999"/></linearGradient>
+</defs>
+<path fill="url(#sage)" d="M 113 334 L 82 372 L 54 422 L 37 469 L 28 522 L 30 578 L 47 638 L 77 689 L 112 728 L 166 769 L 212 793 L 278 814 L 342 822 L 395 820 L 468 804 L 520 779 L 560 746 L 526 756 L 494 757 L 461 748 L 429 728 L 398 690 L 367 614 L 336 566 L 286 515 L 195 447 L 165 417 L 149 393 L 138 366 L 132 317 Z"/>
+<path fill="url(#lilac)" d="M 590 44 L 570 80 L 541 112 L 505 138 L 421 186 L 378 219 L 340 261 L 322 289 L 307 322 L 293 385 L 294 422 L 302 461 L 322 507 L 338 532 L 381 579 L 379 554 L 384 521 L 392 501 L 408 477 L 450 441 L 526 400 L 566 371 L 604 329 L 627 288 L 638 256 L 644 223 L 642 158 L 622 94 Z"/>
+<path fill="url(#sand)" d="M 707 437 L 690 428 L 663 421 L 628 422 L 591 433 L 558 452 L 456 527 L 434 548 L 419 569 L 405 610 L 407 647 L 426 685 L 455 710 L 487 723 L 532 726 L 577 715 L 618 697 L 591 740 L 560 772 L 524 799 L 482 822 L 513 818 L 557 805 L 624 771 L 688 718 L 732 660 L 755 605 L 761 565 L 760 534 L 753 501 L 741 474 L 730 458 Z"/>
+</svg>
