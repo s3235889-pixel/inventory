@@ -10,3 +10,11 @@
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{transition-duration:.01ms!important;animation-duration:.01ms!important}}
 
 .product-photo-note{position:absolute;right:9px;bottom:9px;z-index:2;padding:3px 7px;border-radius:3px;background:rgba(248,246,240,.88);color:#637167;font-size:10px;line-height:1.4;letter-spacing:.04em;pointer-events:none}
+
+/* Daying artisan hero: preserve the entire photograph on every screen. */
+.hero-composition.hero-photo{position:relative;display:block;align-self:center;width:100%;max-width:none;height:auto;aspect-ratio:3/2;margin:0;background:#10100f;border-radius:4px;overflow:hidden;box-shadow:0 16px 38px #30382c1a}
+.hero-composition.hero-photo::before{content:none}
+.hero-photo>img{display:block;width:100%;height:100%;object-fit:contain;object-position:center}
+.hero-photo-note{position:absolute;right:10px;bottom:10px;max-width:calc(100% - 20px);padding:3px 8px;background:#151515aa;color:#f4f2ed;border-radius:3px;font-size:10px;line-height:1.5;letter-spacing:.05em}
+@media(max-width:840px){.hero-composition.hero-photo{width:100%;max-width:650px;margin:0 auto}}
+@media(max-width:580px){.hero-composition.hero-photo{margin-top:12px;box-shadow:0 9px 24px #30382c16}.hero-photo-note{right:7px;bottom:7px;font-size:9px}}
