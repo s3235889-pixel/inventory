@@ -18,3 +18,6 @@
 .hero-photo-note{position:absolute;right:10px;bottom:10px;max-width:calc(100% - 20px);padding:3px 8px;background:#151515aa;color:#f4f2ed;border-radius:3px;font-size:10px;line-height:1.5;letter-spacing:.05em}
 @media(max-width:840px){.hero-composition.hero-photo{width:100%;max-width:650px;margin:0 auto}}
 @media(max-width:580px){.hero-composition.hero-photo{margin-top:12px;box-shadow:0 9px 24px #30382c16}.hero-photo-note{right:7px;bottom:7px;font-size:9px}}
+
+/* Remove image-overlay labels, including cached storefront markup. */
+.hero-photo-note,.product-photo-note{display:none!important}
