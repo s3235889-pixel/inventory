@@ -37,7 +37,7 @@
       .no-print {
         display: none !important;
       }
-      #tab-monthly-content, #tab-manage-content, #tab-delivery-content {
+      #tab-monthly-content, #tab-manage-content, #tab-delivery-content, #tab-catalog-content {
         display: none !important;
       }
       #tab-daily-content {
@@ -147,6 +147,7 @@
         <button id="btn-tab-monthly" onclick="switchMainTab('monthly')" class="px-3.5 py-2 text-xs font-bold rounded-lg text-slate-300 hover:bg-slate-700 transition">
           📊 各門市月度實出統計
         </button>
+        <button id="btn-tab-catalog" onclick="switchMainTab('catalog')" class="px-3.5 py-2 text-xs font-bold rounded-lg text-slate-300 hover:bg-slate-700 transition">⚙️ 商品與分類管理</button>
         <button id="btn-tab-delivery" onclick="switchMainTab('delivery')" class="px-3.5 py-2 text-xs font-bold rounded-lg text-slate-300 hover:bg-slate-700 transition">
           🛵 外送記錄管理
         </button>
@@ -407,6 +408,9 @@
 
     </div>
 
+    <section id="tab-catalog-content" class="hidden no-print space-y-3" aria-label="商品與分類管理">
+      <iframe id="catalog-admin-frame" title="商品與分類管理" data-src="catalog-admin.html?v=12db027" style="width:100%;height:max(900px,90vh);border:0;border-radius:12px;background:#f1f5f9" loading="lazy"></iframe>
+    </section>
     <section id="tab-delivery-content" class="hidden no-print space-y-3" aria-label="外送記錄管理">
       <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-white border border-slate-200 p-4">
         <div>
@@ -611,7 +615,7 @@
     }
 
     function switchMainTab(tab) {
-      const tabs = ['daily', 'manage', 'monthly', 'delivery'];
+      const tabs = ['daily', 'manage', 'monthly', 'catalog', 'delivery'];
       if (!tabs.includes(tab)) return;
       const normalClass = 'px-3.5 py-2 text-xs font-bold rounded-lg text-slate-300 hover:bg-slate-700 transition';
       const activeClass = 'px-3.5 py-2 text-xs font-bold rounded-lg bg-indigo-600 text-white transition shadow';
@@ -625,6 +629,7 @@
       if (tab === 'daily') fetchDailyData();
       if (tab === 'manage') fetchManageOrders();
       if (tab === 'monthly') loadMonthlyData();
+      if (tab === 'catalog') { const frame = document.getElementById('catalog-admin-frame'); if (!frame.getAttribute('src')) frame.src = frame.dataset.src; }
       if (tab === 'delivery') {
         const frame = document.getElementById('delivery-admin-frame');
         if (!frame.getAttribute('src')) frame.src = frame.dataset.src;
