@@ -76,7 +76,7 @@ Deno.serve(async req=>{
  }
  if(action==='status'&&store){const date=businessDate(body.business_date);const {data,error}=await db.from('receipt_reports').select('shift').eq('store_id',store).eq('business_date',date);check(error);return Response.json({date,today:today(),submitted:data?.map(x=>x.shift)||[]},{headers});}
  if(action==='edit'&&store){ const date=businessDate(body.business_date);
- const {data,error}=await db.from('receipt_reports').select('id,shift,revenue,foodpanda_revenue,uber_revenue,cash_revenue,expense,updated_at').eq('store_id',store).eq('business_date',date).eq('shift',String(body.shift)).maybeSingle();check(error);
+ const {data,error}=await db.from('receipt_reports').select('id,shift,revenue,foodpanda_revenue,taiwan_pay_revenue,uber_revenue,cash_revenue,expense,updated_at').eq('store_id',store).eq('business_date',date).eq('shift',String(body.shift)).maybeSingle();check(error);
  if(!data)fail('找不到所選日期此班別的帳條',404);
  return Response.json({report:data},{headers});
  }
@@ -98,6 +98,12 @@ Deno.serve(async req=>{
    const raw=body[k],value=Number(raw);
    if(raw===undefined||raw===null||String(raw).trim()===''||!Number.isFinite(value)||value<0||value>9999999999.99||Math.abs(value*100-Math.round(value*100))>=0.001)fail('請完整填寫熊貓、Uber、現金營收，無營收請填 0（最多小數兩位）');
    details[k]=value;
+ }
+ if(body.taiwan_pay_revenue!==undefined){
+  if(Number(store)!==2)fail('此門市不適用台灣Pay營收',403);
+  const raw=String(body.taiwan_pay_revenue).trim();
+  if((raw!==''&&!/^\d+(?:\.\d{1,2})?$/.test(raw))||Number(raw)>9999999999.99)fail('台灣Pay營收請填非負金額，最多兩位小數');
+  details.taiwan_pay_revenue=raw===''?null:Number(raw);
  }
  const date=adminUpdate?adminDate:businessDate(body.business_date);let previous:{id:string,photo_path:string,updated_at:string}|null=null;
  if(action==='update'||adminUpdate){
@@ -150,7 +156,7 @@ Deno.serve(async req=>{
  if(admin&&action==='list'){
  const month=String(body.month||'');if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(month))fail('請選擇月份');
  const [y,m]=month.split('-').map(Number);const end=new Date(Date.UTC(y,m,1)).toISOString().slice(0,10);
- let q=db.from('receipt_reports').select('id,store_id,business_date,shift,revenue,foodpanda_revenue,uber_revenue,cash_revenue,expense,updated_at,created_at,reviewed_at,reviewed_by,stores(store_name)').gte('business_date',month+'-01').lt('business_date',end).order('business_date',{ascending:false}).order('store_id').limit(1000);
+ let q=db.from('receipt_reports').select('id,store_id,business_date,shift,revenue,foodpanda_revenue,taiwan_pay_revenue,uber_revenue,cash_revenue,expense,updated_at,created_at,reviewed_at,reviewed_by,stores(store_name)').gte('business_date',month+'-01').lt('business_date',end).order('business_date',{ascending:false}).order('store_id').limit(1000);
  if(body.store_id)q=q.eq('store_id',Number(body.store_id));const {data,error}=await q;check(error);return Response.json({reports:data},{headers});
  }
  if(admin&&action==='review'){

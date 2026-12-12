@@ -16,6 +16,9 @@ function syncControls(){
  ['business-date','shift','logout','missing-month','refresh-missing'].forEach(id=>{$(id).disabled=blocked;});
  $('missing-list').querySelectorAll('button').forEach(b=>b.disabled=blocked);
  $('receipt-form').querySelectorAll('input').forEach(el=>el.disabled=blocked);
+ const pay=$('receipt-form').elements.namedItem('taiwan_pay_revenue'),muki=Number(session?.store_id)===2;
+ pay.closest('label').hidden=!muki;pay.disabled=blocked||!muki;pay.required=muki&&!editing;
+ pay.closest('.revenue-grid').style.gridTemplateColumns=muki?'1fr':'';
  const uber=$('receipt-form').elements.namedItem('uber_revenue');
  uber.closest('label').hidden=!hasUber();uber.disabled=blocked||!hasUber();uber.required=hasUber();
  const exists=submitted.includes($('shift').value);
@@ -94,7 +97,7 @@ $('edit').onclick=async()=>{
  try{
   const data=await api('edit',{shift,business_date:date});
   editing=data.report;clearPhoto();
-  for(const k of ['revenue','foodpanda_revenue','uber_revenue','cash_revenue','expense'])$('receipt-form').elements.namedItem(k).value=editing[k]??'';
+  for(const k of ['revenue','foodpanda_revenue','taiwan_pay_revenue','uber_revenue','cash_revenue','expense'])$('receipt-form').elements.namedItem(k).value=editing[k]??'';
   dirty=false;message('正在修改 '+date+' '+shift+'。未選新照片時會保留原照。');
  }catch(e){message(e.message,true)}
  finally{busy=false;syncControls()}
