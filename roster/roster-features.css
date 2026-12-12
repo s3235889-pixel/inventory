@@ -240,3 +240,48 @@ table.exporting .roster-shift-trigger {display:none !important}
   background: #eaf2fd;
   border-top: 1px solid #d5e1f3;
 }
+
+
+/* Unified picker: display exactly four 3-column rows, scroll all remaining
+   shift types in place (no separate "more" mode or full-screen overlay). */
+.roster-quick-options {
+  box-sizing: border-box;
+  flex: 0 0 179px;
+  height: 179px;
+  min-height: 179px;
+  max-height: 179px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-auto-rows: 40px;
+  align-content: start;
+  gap: 5px;
+  padding: 2px;
+  overflow-x: hidden;
+  overflow-y: auto !important;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #9ca8b9 #f1f3f7;
+}
+.roster-quick-options .roster-quick-option {
+  height: 40px;
+  min-height: 40px;
+  max-height: 40px;
+  touch-action: pan-y;
+}
+.roster-quick-options::-webkit-scrollbar { width: 5px; }
+.roster-quick-options::-webkit-scrollbar-thumb {
+  background: #99a6b5;
+  border-radius: 8px;
+}
+/* The title, optional search input, and search button stay outside the
+   internally scrolling 12-item grid. */
+.roster-quick-picker { overflow: hidden; }
+@media (max-height: 410px) {
+  .roster-quick-options {
+    flex-basis: min(179px, calc(100dvh - 125px));
+    height: min(179px, calc(100dvh - 125px));
+    min-height: 0;
+    max-height: min(179px, calc(100dvh - 125px));
+  }
+}
