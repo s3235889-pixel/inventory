@@ -201,3 +201,42 @@ table.exporting .roster-shift-trigger {display:none !important}
     gap: 3px;
   }
 }
+
+
+/* Expanded shift scroll (iPhone Safari) */
+.roster-quick-picker.roster-expanded {
+  /* JS sets a definite pixel height based on the visual viewport,
+     including when the software keyboard is displayed. */
+  height: min(54dvh, 420px);
+  max-height: min(54dvh, 420px);
+  overflow: hidden;
+}
+.roster-quick-picker.roster-expanded .roster-quick-options {
+  /* Crucial: flex height is constrained, and only this grid scrolls.
+     The heading, optional search input, and close button remain visible. */
+  flex: 1 1 0%;
+  height: 0;
+  min-height: 0;
+  overflow-y: auto !important;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
+  align-content: start;
+  scrollbar-width: thin;
+  scrollbar-color: #9daaba #f0f3f7;
+}
+.roster-quick-picker.roster-expanded .roster-quick-option {
+  touch-action: pan-y;
+}
+.roster-quick-picker.roster-expanded .roster-quick-options::-webkit-scrollbar {
+  width: 5px;
+}
+.roster-quick-picker.roster-expanded .roster-quick-options::-webkit-scrollbar-thumb {
+  background: #98a5b5;
+  border-radius: 10px;
+}
+.roster-quick-picker.roster-expanded .roster-quick-more {
+  background: #eaf2fd;
+  border-top: 1px solid #d5e1f3;
+}
