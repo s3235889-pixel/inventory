@@ -392,20 +392,28 @@
       localStorage.setItem(recentKey(),JSON.stringify(codes));
     }catch(error){/* The picker remains usable when storage is disabled. */}
   }
+  // The grid always contains ALL branch shifts. A fixed-height viewport
+  // shows 3 columns x 4 rows (12 choices); the rest scroll within the grid.
   function quickShifts(){
-    const found=[],seen=new Set(),add=item=>{
-      if(!item||seen.has(item.val))return;
-      seen.add(item.val);found.push(item);
-    };
-    add(byCode(""));
-    add(byCode("off"));
-    add(byCode("pre_off"));
-    const ordered=sortedShifts();
-    for(const item of ordered)if(item.isFavorite)add(item);
-    for(const code of recentCodes())add(byCode(code));
-    if(pickerSelect?.value)add(byCode(pickerSelect.value));
-    for(const item of ordered)add(item);
-    return found.slice(0,12);
+    const month=rosterDB[getMonthKey()];
+    const usage=new Map();
+    for(const name of (month?.order||[])){
+      for(const code of (month?.shifts?.[name]||[])){
+        if(code)usage.set(code,(usage.get(code)||0)+1);
+      }
+    }
+    const recents=recentCodes();
+    const recentRank=new Map(recents.map((code,i)=>[code,i]));
+    const original=sortedShifts();
+    const index=new Map(original.map((item,i)=>[item.val,i]));
+    original.sort((a,b)=>
+      Number(Boolean(b.isFavorite))-Number(Boolean(a.isFavorite)) ||
+      (usage.get(b.val)||0)-(usage.get(a.val)||0) ||
+      (recentRank.get(a.val)??999)-(recentRank.get(b.val)??999) ||
+      (index.get(a.val)??999)-(index.get(b.val)??999)
+    );
+    const blank=byCode("");
+    return blank?[blank,...original]:original;
   }
   function positionPicker(){
     if(picker.hidden||!pickerSelect?.isConnected)return;
@@ -415,19 +423,10 @@
     const viewport=window.visualViewport;
     const topEdge=viewport?.offsetTop||0;
     const viewportHeight=viewport?.height||window.innerHeight;
-    // The quick grid stays small. Expanded "其他班別" has a DEFINITE
-    // height so its internal option list can actually scroll on iOS Safari.
-    // Adapt when the keyboard shrinks visualViewport, but keep the
-    // search box/header outside the scrollable options.
-    if(pickerExpanded){
-      const available=Math.max(150,viewportHeight-16);
-      const expandedHeight=Math.min(420,Math.max(166,Math.floor(viewportHeight*0.80)),available);
-      picker.style.height=expandedHeight+"px";
-      picker.style.maxHeight=expandedHeight+"px";
-    }else{
-      picker.style.height="";
-      picker.style.maxHeight=Math.max(140,Math.min(286,Math.floor(viewportHeight*0.42)))+"px";
-    }
+    // Keep four visible rows and a scrollable overflow list, including
+    // when the search field is shown. Never enlarge to a full-screen modal.
+    picker.style.height="";
+    picker.style.maxHeight=Math.min(328,Math.max(158,viewportHeight-16))+"px";
     const bottomEdge=topEdge+viewportHeight;
     const width=Math.min(window.innerWidth-16,356);
     picker.style.width=width+"px";
@@ -452,7 +451,7 @@
     const search=el("shiftPickerSearch");
     search.value="";
     search.hidden=true;
-    el("shiftPickerMore").textContent="⌕ 搜尋／更多班別";
+    el("shiftPickerMore").textContent="⌕ 搜尋班別";
     picker.hidden=false;
     renderPicker();
     // Do not auto-focus the search field: on iPhone that would bring up the
@@ -472,10 +471,8 @@
     const list=el("shiftPickerList");
     if(!list)return;
     list.replaceChildren();
-    const blank=byCode("");
     const q=el("shiftPickerSearch").value;
-    const all=[...(blank?[blank]:[]),...sortedShifts()];
-    const options=pickerExpanded?all.filter(s=>shiftMatches(s,q)):quickShifts();
+    const options=quickShifts().filter(s=>shiftMatches(s,q));
     if(!options.length){
       list.append(make("div","roster-feature-hint","沒有符合的班別"));
       requestAnimationFrame(positionPicker);
@@ -511,14 +508,12 @@
   }
   el("shiftPickerMore").addEventListener("click",()=>{
     pickerExpanded=!pickerExpanded;
-    picker.classList.toggle("roster-expanded",pickerExpanded);
+    // The same 12-cell scroll viewport is used in both search states.
     const search=el("shiftPickerSearch");
     search.hidden=!pickerExpanded;
     search.value="";
     el("shiftPickerMore").setAttribute("aria-expanded",String(pickerExpanded));
-    el("shiftPickerMore").textContent=pickerExpanded
-      ?"↕ 上下滑動更多班別　｜　收合"
-      :"⌕ 搜尋／更多班別";
+    el("shiftPickerMore").textContent=pickerExpanded?"× 收合搜尋":"⌕ 搜尋班別";
     el("shiftPickerList").scrollTop=0;
     renderPicker();
     // Do not focus the search field automatically. On iPhone, doing so
