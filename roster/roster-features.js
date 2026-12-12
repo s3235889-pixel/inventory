@@ -415,8 +415,19 @@
     const viewport=window.visualViewport;
     const topEdge=viewport?.offsetTop||0;
     const viewportHeight=viewport?.height||window.innerHeight;
-    // Keep the picker compact even when the iPhone keyboard is visible.
-    picker.style.maxHeight=Math.max(140,Math.min(286,Math.floor(viewportHeight*0.42)))+"px";
+    // The quick grid stays small. Expanded "其他班別" has a DEFINITE
+    // height so its internal option list can actually scroll on iOS Safari.
+    // Adapt when the keyboard shrinks visualViewport, but keep the
+    // search box/header outside the scrollable options.
+    if(pickerExpanded){
+      const available=Math.max(150,viewportHeight-16);
+      const expandedHeight=Math.min(420,Math.max(166,Math.floor(viewportHeight*0.80)),available);
+      picker.style.height=expandedHeight+"px";
+      picker.style.maxHeight=expandedHeight+"px";
+    }else{
+      picker.style.height="";
+      picker.style.maxHeight=Math.max(140,Math.min(286,Math.floor(viewportHeight*0.42)))+"px";
+    }
     const bottomEdge=topEdge+viewportHeight;
     const width=Math.min(window.innerWidth-16,356);
     picker.style.width=width+"px";
@@ -433,6 +444,8 @@
     if(!canEdit())return;
     pickerSelect=select;
     pickerExpanded=false;
+    picker.classList.remove("roster-expanded");
+    picker.style.height="";
     const name=select.closest("tr")?.dataset.personName||"員工";
     const day=Number(select.dataset.dayIndex)+1;
     el("shiftPickerTitle").textContent=name+"｜"+currentMonth+"月"+day+"日";
@@ -449,6 +462,9 @@
   function closePicker(){
     pickerSelect=null;
     pickerExpanded=false;
+    picker.classList.remove("roster-expanded");
+    picker.style.height="";
+    picker.style.maxHeight="";
     picker.hidden=true;
     el("shiftPickerSearch").value="";
   }
@@ -495,14 +511,25 @@
   }
   el("shiftPickerMore").addEventListener("click",()=>{
     pickerExpanded=!pickerExpanded;
+    picker.classList.toggle("roster-expanded",pickerExpanded);
     const search=el("shiftPickerSearch");
     search.hidden=!pickerExpanded;
     search.value="";
-    el("shiftPickerMore").textContent=pickerExpanded?"‹ 返回快速選擇":"⌕ 搜尋／更多班別";
+    el("shiftPickerMore").setAttribute("aria-expanded",String(pickerExpanded));
+    el("shiftPickerMore").textContent=pickerExpanded
+      ?"↕ 上下滑動更多班別　｜　收合"
+      :"⌕ 搜尋／更多班別";
+    el("shiftPickerList").scrollTop=0;
     renderPicker();
-    if(pickerExpanded)search.focus();
+    // Do not focus the search field automatically. On iPhone, doing so
+    // brings up the keyboard and consumes the space meant for scrolling.
+    // Users may tap the search field themselves when they want to type.
+    requestAnimationFrame(positionPicker);
   });
-  el("shiftPickerSearch").addEventListener("input",renderPicker);
+  el("shiftPickerSearch").addEventListener("input",()=>{
+    el("shiftPickerList").scrollTop=0;
+    renderPicker();
+  });
   el("shiftPickerClose").addEventListener("click",closePicker);
   document.addEventListener("pointerdown",event=>{
     if(!picker.hidden && !picker.contains(event.target) &&
