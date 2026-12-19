@@ -64,7 +64,7 @@ test('regular orders keep the selected date and create a fresh batch', async () 
 
 // Run the actual inline handlers against a small offline DOM and a stubbed client.
 for (const file of ['index.html', 'index2.html']) {
-  test(file + ' yesterday shortcut, duplicate tap, refresh and error handling', async () => {
+  test(file + ' open supplement at yesterday closing, reset, duplicate tap and refresh', async () => {
     const html = fs.readFileSync(require.resolve('../'+file), 'utf8');
     assert.match(html, /src="order-lines\.js\?/);
     const els = {};
@@ -101,8 +101,31 @@ for (const file of ['index.html', 'index2.html']) {
     el('filter-cat').value = '其他類別';
     el('filter-shift').value = '下午';
     const add = "pendingQueue.push({itemName:'高湯', itemId:'11', quantity:'2'})";
-    run("currentActiveStore='測試'; currentStoreId=1; setOrderDateYesterday();"+add);
-    assert.equal(run('getLocalTodayDate()'), '2027-01-01');
+    const details = el('supplement-details');
+    const handler = html.match(/<details id="supplement-details"[^>]*ontoggle="([^"]+)"/)[1];
+    const toggle = open => {
+      details.open = open;
+      run("(function(){" + handler + "}).call(document.getElementById('supplement-details'))");
+    };
+    run("currentActiveStore='測試'; currentStoreId=1; setDefaultDateAndShift();"+add);
+    assert.equal(el('order-target-date').value, '2027-01-01');
+    assert.equal(el('work-shift-select').value, '下午');
+    toggle(true);
+    assert.equal(el('notice-target-date').innerText, '2026-12-31 打烊');
+    el('order-target-date').value = '2026-12-30';
+    el('work-shift-select').value = '下午';
+    run('checkOrderDateNotice()');
+    toggle(false);
+    assert.equal(el('order-target-date').value, '2026-12-30');
+    assert.equal(el('work-shift-select').value, '下午');
+    assert.equal(el('notice-target-date').innerText, '2026-12-30 下午');
+    toggle(true);
+    assert.equal(el('notice-target-date').innerText, '2026-12-31 打烊');
+    run('setOrderDateToday()');
+    assert.equal(details.open, false);
+    assert.equal(el('order-target-date').value, '2027-01-01');
+    assert.equal(el('work-shift-select').value, '下午');
+    toggle(true);
     assert.equal(el('order-target-date').value, '2026-12-31');
     assert.equal(el('work-shift-select').value, '打烊');
     await Promise.all([run('submitBatch()'),run('submitBatch()')]);
