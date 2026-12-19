@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>連鎖門市雲端盤點系統 (Supabase版 - 獨立補點收合區)</title>
 <script src="https://cdn.tailwindcss.com"></script>
+<script src="order-lines.js?v=20261219-1"></script>
 <!-- 引入 Supabase 官方 SDK -->
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 </head>
@@ -41,7 +42,7 @@
 </div>
 
 <!-- 主要內容區域 -->
-<div class="max-w-4xl mx-auto space-y-5">
+<div id="inventory-main" class="max-w-4xl mx-auto space-y-5">
 <div class="bg-indigo-900 text-white p-4 rounded-xl shadow-md flex flex-wrap justify-between items-center gap-4">
 <div>
 <h1 class="text-xl font-bold">雲端盤點管理系統 (Supabase 雲端版)</h1>
@@ -102,7 +103,7 @@
 <span class="text-xs bg-white text-rose-700 border border-rose-200 px-2 py-1 rounded">點擊設定補點日期</span>
 </summary>
 <div class="mt-3 pt-3 border-t border-rose-200 space-y-3">
-  <p class="text-xs text-rose-600">如當天漏點貨，可在此指定將叫貨單補入指定日期與時段（例如補昨日打烊單）：</p>
+  <p class="text-xs text-rose-600">加點前一天的貨，請選「昨日」。同門市、同日期、同時段的品項會自動加總，只需輸入這次增加的數量。</p>
   <div class="flex flex-wrap items-center gap-3 bg-white p-3 rounded-lg border border-rose-200">
     <div class="flex items-center gap-2">
       <label class="text-xs font-bold text-slate-700">📅 歸屬叫貨日期：</label>
@@ -230,7 +231,7 @@ class="border p-2.5 rounded-lg w-full bg-slate-50 focus:bg-white focus:ring-2 fo
 <div class="border-b pb-3 flex flex-wrap justify-between items-center gap-3">
 <div>
 <h2 class="text-lg font-bold text-gray-800">🔍 3. 「<span class="target-store-text font-bold text-indigo-700">--</span>」專屬叫貨歷史紀錄</h2>
-<p class="text-xs text-gray-400 mt-0.5">預設極速讀取當日紀錄，切換日期可加載指定歷史資料</p>
+<p class="text-xs text-gray-400 mt-0.5">同一天、同時段的相同品項合併顯示，數量已含補點。</p>
 </div>
 <div class="flex items-center gap-2">
 <button id="btn-batch-delete" onclick="deleteSelectedItems()" class="text-xs bg-red-600 hover:bg-red-700 text-white font-bold px-3 py-2 rounded-lg shadow transition hidden flex items-center gap-1">
@@ -309,27 +310,28 @@ let categoryMap = {};     // { '甜品冷藏食材': category_id }
 let rawCatalog = [];      // 品項目錄
 let inventoryData = [];   // 當前歷史紀錄
 let pendingQueue = [];    // 購物車暫存
+let submitting = false;
+let historyRequest = 0;
+
+// Match the store calendar used by the database even on a device outside Taiwan.
+function taipeiTime() {
+  return new Date(Date.now() + 8 * 60 * 60 * 1000);
+}
 
 function getLocalTodayDate() {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return taipeiTime().toISOString().slice(0, 10);
 }
 
 function getLocalYesterdayDate() {
-  const yesterday = new Date(Date.now() - 24 * 60 * 60 * 1000);
-  const y = yesterday.getFullYear();
-  const m = String(yesterday.getMonth() + 1).padStart(2, '0');
-  const d = String(yesterday.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  const yesterday = taipeiTime();
+  yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+  return yesterday.toISOString().slice(0, 10);
 }
 
 function setOrderDateToday() {
   const today = getLocalTodayDate();
   document.getElementById('order-target-date').value = today;
-  const hours = new Date().getHours();
+  const hours = taipeiTime().getUTCHours();
   document.getElementById('work-shift-select').value = (hours < 18) ? '下午' : '打烊';
   checkOrderDateNotice();
 }
@@ -509,6 +511,8 @@ async function fetchCatalog() {
 }
 
 async function fetchData() {
+  const request = ++historyRequest;
+  inventoryData = [];
   const tbody = document.getElementById('table-body');
   const targetDate = document.getElementById('filter-date').value;
   tbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-gray-400">載入【${currentActiveStore}】(${targetDate}) 紀錄中...</td></tr>`;
@@ -518,6 +522,7 @@ async function fetchData() {
       .from('order_items')
       .select(`
         order_item_id,
+        item_id,
         quantity,
         is_checked,
         orders!inner (
@@ -533,11 +538,14 @@ async function fetchData() {
         )
       `)
       .eq('orders.store_id', currentStoreId)
-      .eq('orders.order_date', targetDate);
+      .eq('orders.order_date', targetDate)
+      .order('order_item_id', { ascending: true });
 
+    if (request !== historyRequest) return;
     if (error) throw error;
 
-    inventoryData = (data || []).map(row => ({
+    inventoryData = OrderLines.group(data || []).map(row => ({
+      parts: row.parts,
       id: row.order_item_id,
       itemName: row.items.item_name,
       categoryName: row.items.categories?.category_name || '',
@@ -548,6 +556,7 @@ async function fetchData() {
 
     renderTable();
   } catch (err) {
+    if (request !== historyRequest) return;
     console.error(err);
     tbody.innerHTML = `<tr><td colspan="5" class="p-4 text-center text-red-500 font-bold">載入失敗：${err.message}</td></tr>`;
   }
@@ -668,59 +677,43 @@ function clearQueue() {
 
 // 送出叫貨單至 Supabase (支援自訂歸屬日期)
 async function submitBatch() {
-  if (pendingQueue.length === 0) return;
+  if (submitting || pendingQueue.length === 0) return;
   const currentShift = document.getElementById('work-shift-select').value;
   const orderTargetDate = document.getElementById('order-target-date').value || getLocalTodayDate();
   const today = getLocalTodayDate();
 
-  const isSupplement = (orderTargetDate !== today);
+  const isSupplement = orderTargetDate < today;
   const confirmMsg = isSupplement
-    ? `⚠️【補點貨確認】\n確定要將【${currentActiveStore}】歸屬日期【${orderTargetDate}】(${currentShift}) 的 ${pendingQueue.length} 筆叫貨資料送出嗎？`
+    ? `【補點貨確認】${currentActiveStore}　${orderTargetDate} ${currentShift}\n${pendingQueue.map(item => `${item.itemName} ＋${item.quantity}`).join("\n")}\n同品項會加到原數量，新品項會加入這一時段。確定送出嗎？`
     : `確定要將【${currentActiveStore}】(${orderTargetDate} ${currentShift}) 的 ${pendingQueue.length} 筆叫貨資料送出嗎？`;
 
   if (!confirm(confirmMsg)) return;
 
   const submitBtn = document.getElementById('btn-submit-batch');
+  submitting = true;
+  const main = document.getElementById('inventory-main');
+  main.inert = true;
   submitBtn.disabled = true;
-  submitBtn.innerText = '正在寫入 Supabase...';
+  submitBtn.innerText = '送出中…';
 
   try {
-    const { data: orderData, error: orderErr } = await supabaseClient
-      .from('orders')
-      .insert({
-        store_id: currentStoreId,
-        order_date: orderTargetDate,
-        shift: currentShift
-      })
-      .select();
-
-    if (orderErr) throw orderErr;
-
-    const orderId = orderData[0].order_id;
-
-    const payload = pendingQueue.map(item => ({
-      order_id: orderId,
-      item_id: item.itemId,
-      quantity: parseInt(item.quantity, 10),
-      is_checked: false
-    }));
-
-    const { error: itemsErr } = await supabaseClient.from('order_items').insert(payload);
-    if (itemsErr) throw itemsErr;
-
-    alert(`🎉 【${currentActiveStore}】歸屬【${orderTargetDate}】(${currentShift}) 的 ${pendingQueue.length} 筆叫貨項目已成功送出！`);
+    await OrderLines.submit(supabaseClient, currentStoreId, orderTargetDate, currentShift, pendingQueue, isSupplement);
     pendingQueue = [];
     renderQueueTable();
-
-    // 自動切換下方歷史日期以供即時確認
     document.getElementById('filter-date').value = orderTargetDate;
-    fetchData();
-
+    if (isSupplement) {
+      document.getElementById('filter-shift').value = currentShift;
+      document.getElementById('filter-cat').value = '';
+    }
+    await fetchData();
+    alert(`【${currentActiveStore}】${orderTargetDate} ${currentShift} ${isSupplement ? '補點已合併，請在下方查看總數。' : '叫貨已送出！'}`);
   } catch (err) {
     console.error(err);
-    alert(`送出失敗：${err.message}`);
+    alert(`無法確認送出結果，請先重新整理叫貨紀錄，確認數量後再補點。\n${err.message}`);
   } finally {
-    submitBtn.disabled = false;
+    submitting = false;
+    main.inert = false;
+    submitBtn.disabled = pendingQueue.length === 0;
     submitBtn.innerText = '🚀 盤點確定送出';
   }
 }
@@ -746,34 +739,27 @@ function updateBatchDeleteButtonState() {
     }
   }
 
-  if (selectAllCb && allCbs.length > 0) {
-    selectAllCb.checked = (checkedCbs.length === allCbs.length);
+  if (selectAllCb) {
+    selectAllCb.checked = allCbs.length > 0 && checkedCbs.length === allCbs.length;
   }
 }
 
-async function deleteSelectedItems() {
-  const checkedCbs = document.querySelectorAll('.history-checkbox:checked');
-  const selectedIds = Array.from(checkedCbs).map(cb => cb.getAttribute('data-id'));
+function deleteSelectedItems() {
+  const ids = Array.from(document.querySelectorAll('.history-checkbox:checked'), cb => cb.dataset.id);
+  return deleteHistoryLines(ids);
+}
 
-  if (selectedIds.length === 0) return;
-  if (!confirm(`確定要一次刪除勾選的 ${selectedIds.length} 筆叫貨紀錄嗎？`)) return;
+async function deleteHistoryLines(ids) {
+  const lines = inventoryData.filter(item => ids.includes(String(item.id)));
+  if (!lines.length) return;
+  const summary = lines.map(item => `${item.shift}　${item.itemName} × ${item.quantity}`).join('\n');
+  if (!confirm(`將刪除下列品項的全部數量（含補點）\n${summary}\n確定刪除嗎？`)) return;
 
   const batchBtn = document.getElementById('btn-batch-delete');
   batchBtn.disabled = true;
-
   try {
-    const { error } = await supabaseClient
-      .from('order_items')
-      .delete()
-      .in('order_item_id', selectedIds);
-
-    if (error) throw error;
-
-    alert(`🎉 已成功刪除 ${selectedIds.length} 筆紀錄！`);
-    const selectAllCb = document.getElementById('select-all-checkbox');
-    if (selectAllCb) selectAllCb.checked = false;
-    
-    fetchData();
+    await OrderLines.deleteRows(supabaseClient, lines.flatMap(item => item.parts));
+    await fetchData();
   } catch (err) {
     alert(`刪除失敗：${err.message}`);
   } finally {
@@ -815,24 +801,13 @@ function renderTable() {
         ${item.orderDate} ${shiftBadge}
       </td>
       <td class="p-3 text-center whitespace-nowrap">
-        <button onclick="deleteItem('${item.id}')" class="bg-red-500 text-white px-2.5 py-1 rounded text-xs hover:bg-red-600 shadow-sm">刪除</button>
+        <button onclick="deleteHistoryLines(['${item.id}'])" class="bg-red-500 text-white px-2.5 py-1 rounded text-xs hover:bg-red-600 shadow-sm">刪除</button>
       </td>
     `;
     tbody.appendChild(tr);
   });
 
   updateBatchDeleteButtonState();
-}
-
-async function deleteItem(id) {
-  if (!confirm('確定要刪除這筆叫貨紀錄嗎？')) return;
-  try {
-    const { error } = await supabaseClient.from('order_items').delete().eq('order_item_id', id);
-    if (error) throw error;
-    fetchData();
-  } catch (err) {
-    alert(`刪除失敗：${err.message}`);
-  }
 }
 
 async function addOnlyCategory() {

@@ -7,6 +7,7 @@
   <script src="https://cdn.tailwindcss.com"></script>
   <!-- 引入 Supabase 官方 SDK -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="order-lines.js?v=20261219-1"></script>
   <style id="dynamic-font-style">
     :root {
       --custom-font-size: 11.5px;
@@ -214,6 +215,20 @@
       '東港店(D)'
     ];
 
+    async function fetchOrderItemPages(query) {
+      const pageSize = 500;
+      const rows = [];
+      for (let offset = 0; ; offset += pageSize) {
+        const { data, error } = await query.range(offset, offset + pageSize - 1);
+        if (error) throw error;
+        const page = data || [];
+        rows.push(...page);
+        if (page.length < pageSize) return rows;
+      }
+    }
+
+    const pendingShipmentUpdates = new Set();
+    let dailyRequestId = 0;
     let currentFetchedData = [];
 
     document.addEventListener('DOMContentLoaded', () => {
@@ -232,63 +247,44 @@
       document.getElementById('print-timestamp').innerText = now.toLocaleString('zh-TW', { hour12: false });
     }
 
-    // 點擊核對勾選框，同步紀錄反白狀態至 Supabase
-    async function toggleRowCheck(checkbox, orderItemId) {
-      const row = checkbox.closest('tr');
-      const isChecked = checkbox.checked;
+    function toggleRowCheck(checkbox, orderItemId) {
+      return saveShipment(checkbox, orderItemId, { checked: checkbox.checked });
+    }
 
-      if (isChecked) {
-        row.classList.add('row-checked');
-      } else {
-        row.classList.remove('row-checked');
+    function handleShortageQtyChange(selectEl, orderItemId) {
+      return saveShipment(selectEl, orderItemId, { shortage: Number(selectEl.value) });
+    }
+
+    async function saveShipment(control, orderItemId, change) {
+      const record = currentFetchedData.find(item => item.order_item_id === orderItemId);
+      if (!record || pendingShipmentUpdates.has(orderItemId)) return;
+      const row = control.closest('tr');
+      pendingShipmentUpdates.add(orderItemId);
+      row.querySelectorAll('input, select').forEach(el => el.disabled = true);
+      try {
+        await OrderLines.setShipment(supabaseClient, record, change);
+      } catch (err) {
+        alert(`出貨狀態儲存失敗，將重新讀取叫貨數量。\n${err.message}`);
+        return fetchDataFromSupabase();
+      } finally {
+        pendingShipmentUpdates.delete(orderItemId);
+        row.querySelectorAll('input, select').forEach(el => el.disabled = false);
       }
 
-      if (orderItemId) {
-        await supabaseClient
-          .from('order_items')
-          .update({ is_checked: isChecked })
-          .eq('order_item_id', orderItemId);
+      if (!currentFetchedData.includes(record)) return fetchDataFromSupabase();
+      if (!control.isConnected) return renderData();
+      if (change.checked !== undefined) {
+        row.classList.toggle('row-checked', record.is_checked);
+      } else {
+        const shortage = change.shortage;
+        row.classList.toggle('row-shortage', shortage > 0);
+        control.parentElement.innerHTML = buildShortageQtySelectHTML(orderItemId, record.quantity, record.actual_quantity, record.note);
       }
     }
 
-    // 🌟 處理「正常出貨 / 缺 1 ~ 缺 10」變更
-    async function handleShortageQtyChange(selectEl, orderItemId, orderedQty) {
-      const row = selectEl.closest('tr');
-      const printLabel = row.querySelector('.print-shortage-label');
-      const shortQty = parseInt(selectEl.value, 10) || 0;
-
-      let actualQty = Math.max(0, orderedQty - shortQty);
-      let note = '';
-
-      if (shortQty === 0) {
-        // 正常出貨（綠字）
-        actualQty = orderedQty;
-        note = '正常出貨';
-        selectEl.className = 'shortage-select bg-white border border-emerald-300 rounded text-[10px] p-0.5 font-bold text-emerald-600 focus:outline-none cursor-pointer';
-        row.classList.remove('row-shortage');
-        if (printLabel) printLabel.innerText = '';
-      } else {
-        // 缺貨（紅字）
-        note = `缺${shortQty}(實出${actualQty})`;
-        selectEl.className = 'shortage-select bg-rose-50 border border-rose-400 rounded text-[10px] p-0.5 font-black text-rose-600 focus:outline-none cursor-pointer';
-        row.classList.add('row-shortage');
-        if (printLabel) printLabel.innerText = `[缺${shortQty}]`;
-      }
-
-      // 即時同步回 Supabase 資料庫
-      if (orderItemId) {
-        await supabaseClient
-          .from('order_items')
-          .update({
-            actual_quantity: actualQty,
-            note: note
-          })
-          .eq('order_item_id', orderItemId);
-      }
-    }
-
-    // 🚀 從 Supabase 跨表查詢資料
     async function fetchDataFromSupabase() {
+      const requestId = ++dailyRequestId;
+      currentFetchedData = [];
       const container = document.getElementById('data-container');
       const selectedDate = document.getElementById('filter-date').value;
       const selectedShift = document.getElementById('filter-shift').value;
@@ -300,11 +296,13 @@
           .from('order_items')
           .select(`
             order_item_id,
+            item_id,
             quantity,
             actual_quantity,
             note,
             is_checked,
             orders!inner (
+              store_id,
               order_date,
               shift,
               stores!inner ( store_name, sort_order )
@@ -320,22 +318,21 @@
           query = query.eq('orders.shift', selectedShift);
         }
 
-        const { data, error } = await query;
-
-        if (error) throw error;
-
-        currentFetchedData = data || [];
+        const data = await fetchOrderItemPages(query.order('order_item_id', { ascending: true }));
+        if (requestId !== dailyRequestId) return;
+        currentFetchedData = OrderLines.group(data);
         renderData();
       } catch (err) {
+        if (requestId !== dailyRequestId) return;
         console.error(err);
         container.innerHTML = `<div class="col-span-full bg-white p-8 rounded-xl text-center text-red-500 border">Supabase 讀取失敗: ${err.message}</div>`;
       }
     }
 
-    // 🌟 產生「正常出貨 (綠) / 缺 1 ~ 缺 10 (紅)」下拉選單 HTML
+    // 缺貨數量以合計叫貨量為上限。
     function buildShortageQtySelectHTML(orderItemId, orderedQty, actualQty, note) {
       let currentShortage = 0;
-      if (actualQty !== null && actualQty !== undefined && actualQty < orderedQty) {
+      if (actualQty !== null && actualQty !== undefined) {
         currentShortage = Math.max(0, orderedQty - actualQty);
       } else if (note && note.includes('缺')) {
         const match = note.match(/缺(\d+)/);
@@ -352,8 +349,7 @@
       // 1. 預設「正常出貨」(綠色字)
       optionsHTML += `<option value="0" class="text-emerald-600 font-bold" ${currentShortage === 0 ? 'selected' : ''}>正常出貨</option>`;
 
-      // 2. 缺貨選項：提供 1 到 10（若叫貨量大於 10 則擴充至該叫貨數量）
-      const maxShortOption = Math.max(10, orderedQty);
+      const maxShortOption = orderedQty;
       for (let s = 1; s <= maxShortOption; s++) {
         const isSelected = (s === currentShortage);
         optionsHTML += `<option value="${s}" class="text-rose-600 font-bold" ${isSelected ? 'selected' : ''}>缺 ${s}</option>`;
@@ -362,7 +358,7 @@
       const printText = isShort ? `[缺${currentShortage}]` : '';
 
       return `
-        <select onchange="handleShortageQtyChange(this, ${orderItemId}, ${orderedQty})" class="${selectClass}">
+        <select aria-label="缺貨狀態" onchange="handleShortageQtyChange(this, ${orderItemId})" class="${selectClass}" ${pendingShipmentUpdates.has(orderItemId) ? 'disabled' : ''}>
           ${optionsHTML}
         </select>
         <span class="print-shortage-label text-rose-700 font-bold">${printText}</span>
@@ -390,6 +386,8 @@
         if (matchedStore) {
           storeDataMap[matchedStore].push({
             orderItemId: row.order_item_id,
+            itemId: row.item_id,
+            shift: row.orders.shift,
             itemName: row.items.item_name,
             categoryName: row.items.categories.category_name,
             priority: row.items.categories.priority,
@@ -422,6 +420,9 @@
           rowsHtml = `<tr><td colspan="5" class="text-center text-slate-400 py-3">無叫貨紀錄</td></tr>`;
         } else {
           rowsHtml = itemsList.map((item, idx) => {
+            // 全時段檢視時，同商品分屬兩個班別才需標示時段。
+            const showShift = !selectedShift && itemsList.some(other => other.itemId === item.itemId && other.shift !== item.shift);
+            const shiftTag = showShift ? ` <small class="text-slate-500">${item.shift === '打烊' ? '打烊' : '下午'}</small>` : '';
             const pLevel = item.priority;
             
             let rowClass = '';
@@ -434,7 +435,7 @@
             }
 
             // 判斷是否缺貨
-            const isShortage = (item.actualQuantity !== null && item.actualQuantity < item.quantity) || (item.note && item.note.includes('缺'));
+            const isShortage = item.actualQuantity != null ? item.actualQuantity < item.quantity : item.note?.includes('缺');
             if (isShortage) {
               rowClass += ' row-shortage';
             }
@@ -445,13 +446,13 @@
             return `
               <tr class="border-b last:border-0 border-slate-200 transition-colors ${rowClass} ${checkedClass}">
                 <td class="text-center text-slate-400 w-3.5">${idx + 1}</td>
-                <td class="font-bold text-slate-800 break-all leading-tight">${item.itemName}</td>
+                <td class="font-bold text-slate-800 break-all leading-tight">${item.itemName}${shiftTag}</td>
                 <td class="text-center font-black text-indigo-700 w-6">${item.quantity}</td>
                 <td class="text-center w-24">
                   ${shortageSelectHtml}
                 </td>
                 <td class="text-center w-4 no-print">
-                  <input type="checkbox" ${item.isChecked ? 'checked' : ''} onchange="toggleRowCheck(this, ${item.orderItemId})" class="w-3.5 h-3.5 accent-indigo-600 rounded cursor-pointer align-middle">
+                  <input type="checkbox" ${item.isChecked ? 'checked' : ''} ${pendingShipmentUpdates.has(item.orderItemId) ? 'disabled' : ''} onchange="toggleRowCheck(this, ${item.orderItemId})" class="w-3.5 h-3.5 accent-indigo-600 rounded cursor-pointer align-middle">
                 </td>
               </tr>
             `;
