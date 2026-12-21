@@ -49,6 +49,14 @@ async function harness(options = {}) {
   const { window } = dom;
   window.__meatCore = core;
   window.HTMLElement.prototype.scrollIntoView = function () {};
+  // jsdom has no native top layer; emulate only the dialog API used by the page.
+  window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+  window.HTMLDialogElement.prototype.close = function () {
+    if (!this.open) return;
+    this.open = false;
+    const dialog = this;
+    window.setTimeout(() => dialog.dispatchEvent(new window.Event('close')), 0);
+  };
   window.confirm = () => false;
   Object.defineProperty(window.crypto, 'randomUUID', { value: randomUUID, configurable: true });
   if (session) window.sessionStorage.setItem('receipt-session', JSON.stringify(session));
@@ -275,5 +283,148 @@ test('first recorded day can save its baseline while usage remains unknown', asy
     h.submit(); await waitFor(() => h.$('message').textContent.startsWith('已儲存')); await h.idle();
     assert.match(h.$('month-summary').textContent, /0 天有效用量/);
     assert.equal(h.$('beef-usage').textContent, '—');
+  } finally { h.close(); }
+});
+
+test('the main count has six inputs and advanced fields stay in closed same-page dialogs', async () => {
+  const h = await harness();
+  try {
+    await h.ready();
+    assert.equal(h.$('inventory-form').querySelectorAll('input[type="number"]').length, 6);
+    for (const id of ['quick-extra-dialog', 'more-dialog', 'history-dialog']) assert.equal(h.$(id).open, false);
+    for (const meat of ['beef', 'pork', 'chicken']) {
+      for (const field of ['extra', 'waste', 'target']) {
+        assert.equal(h.$(`${meat}-${field}`).form, h.$('inventory-form'));
+        assert.equal(h.$(`${meat}-${field}`).closest('dialog'), h.$('more-dialog'));
+      }
+    }
+  } finally { h.close(); }
+});
+
+test('saving the simple fields preserves saved extra, waste, target, and note without opening More', async () => {
+  const core = await corePromise;
+  const today = core.taipeiToday();
+  const previousDate = core.shiftDate(today, -1);
+  const meats = meatValues(8, 25);
+  meats.beef = { closing: 8, thaw: 25, extra: 4, waste: 2, target: 30 };
+  meats.pork.target = 0;
+  const h = await harness({ records: [
+    { business_date: previousDate, meats: meatValues(10, 20), note: '', version: 1 },
+    { business_date: today, meats, note: '原有盤點備註', version: 7, updated_at: `${today}T12:00:00Z` }
+  ] });
+  try {
+    await h.ready();
+    assert.equal(h.$('more-dialog').open, false);
+    h.set('beef-closing', 7); h.submit();
+    await waitFor(() => h.$('message').textContent.startsWith('已儲存')); await h.idle();
+    const saved = h.requests.find(body => body.action === 'save');
+    assert.equal(saved.expected_version, 7);
+    assert.deepEqual(saved.meats.beef, { closing: 7, thaw: 25, extra: 4, waste: 2, target: 30 });
+    assert.equal(saved.meats.pork.target, 0);
+    assert.equal(saved.note, '原有盤點備註');
+    assert.equal(h.$('beef-usage').textContent, '25');
+  } finally { h.close(); }
+});
+
+test('editing fields outside the form marks the count dirty and closing More retains the draft', async () => {
+  const h = await harness();
+  try {
+    await h.ready(); h.fillAll(); h.click('open-more');
+    assert.equal(h.$('more-dialog').open, true);
+    h.set('beef-extra', 4); h.set('beef-waste', 2); h.set('beef-target', 30); h.set('day-note', '明日團體');
+    assert.equal(h.$('record-status').classList.contains('dirty'), true);
+    h.submit();
+    assert.equal(h.requests.filter(body => body.action === 'save').length, 0, 'a linked dialog field must not implicitly save the whole count');
+    h.$('more-dialog').querySelector('[data-close-dialog]').click();
+    assert.equal(h.$('more-dialog').open, false);
+    assert.equal(h.$('beef-usage').textContent, '24');
+    assert.equal(h.$('beef-thaw').value, '25');
+    h.click('open-more');
+    assert.equal(h.$('beef-target').value, '30');
+    assert.equal(h.$('day-note').value, '明日團體');
+    h.$('more-dialog').querySelector('[data-close-dialog]').click();
+    h.submit(); await waitFor(() => h.$('message').textContent.startsWith('已儲存')); await h.idle();
+    const saved = h.requests.find(body => body.action === 'save');
+    assert.deepEqual(saved.meats.beef, { closing: 8, thaw: 25, extra: 4, waste: 2, target: 30 });
+    assert.equal(saved.note, '明日團體');
+  } finally { h.close(); }
+});
+
+test('quick extra can be cancelled, accumulates once per confirmation, and awaits the main save', async () => {
+  const h = await harness();
+  try {
+    await h.ready(); h.click('beef-add-extra'); h.set('quick-extra-amount', 9);
+    h.$('quick-extra-dialog').querySelector('[data-close-dialog]').click();
+    assert.equal(h.$('beef-extra').value, '0');
+    assert.equal(h.$('record-status').classList.contains('dirty'), false);
+    h.click('beef-add-extra');
+    assert.equal(h.$('quick-extra-amount').value, '');
+    h.set('quick-extra-amount', 2.5);
+    const submitExtra = () => h.$('quick-extra-form').dispatchEvent(new h.window.Event('submit', { bubbles: true, cancelable: true }));
+    submitExtra(); submitExtra();
+    assert.equal(h.$('beef-extra').value, '2.5');
+    assert.equal(h.$('quick-extra-dialog').open, false);
+    assert.equal(h.$('beef-closing').value, '');
+    assert.equal(h.$('beef-thaw').value, '');
+    assert.equal(h.requests.filter(body => body.action === 'save').length, 0);
+    assert.equal(h.$('record-status').classList.contains('dirty'), true);
+    await new Promise(resolve => setTimeout(resolve, 5));
+    h.click('beef-add-extra'); h.set('quick-extra-amount', 1.5); submitExtra();
+    assert.equal(h.$('beef-extra').value, '4');
+    h.fillAll(); h.submit();
+    await waitFor(() => h.$('message').textContent.startsWith('已儲存')); await h.idle();
+    assert.equal(h.requests.find(body => body.action === 'save').meats.beef.extra, 4);
+    assert.equal(h.$('beef-usage').textContent, '26');
+  } finally { h.close(); }
+});
+
+test('quick extra rejects invalid quantities and additions exceeding the supported total', async () => {
+  const h = await harness();
+  try {
+    await h.ready(); h.set('beef-extra', 9999); h.click('beef-add-extra');
+    for (const value of ['', 0, -1, '1e2', 1.25, 2]) {
+      h.set('quick-extra-amount', value);
+      h.$('quick-extra-form').dispatchEvent(new h.window.Event('submit', { bubbles: true, cancelable: true }));
+      assert.equal(h.$('beef-extra').value, '9999', `invalid increment ${value} must not change the total`);
+      assert.equal(h.$('quick-extra-dialog').open, true);
+      assert.equal(h.$('quick-extra-error').hidden, false);
+    }
+    assert.equal(h.requests.filter(body => body.action === 'save').length, 0);
+  } finally { h.close(); }
+});
+
+test('saving disables external advanced inputs and dialog entry buttons until the request completes', async () => {
+  let completeSave;
+  const h = await harness({ handler: (body, instance) => body.action === 'save'
+    ? new Promise(resolve => { completeSave = () => resolve(instance.defaultResponse(body)); })
+    : instance.defaultResponse(body)
+  });
+  try {
+    await h.ready(); h.fillAll(); h.submit();
+    await waitFor(() => Boolean(completeSave));
+    for (const id of ['beef-extra', 'pork-waste', 'chicken-target', 'day-note', 'open-more', 'open-history', 'beef-add-extra']) {
+      assert.equal(h.$(id).disabled, true, `${id} must be disabled while saving`);
+    }
+    h.click('open-more'); assert.equal(h.$('more-dialog').open, false);
+    completeSave(); await waitFor(() => h.$('message').textContent.startsWith('已儲存')); await h.idle();
+    for (const id of ['beef-extra', 'day-note', 'open-more']) assert.equal(h.$(id).disabled, false);
+  } finally { h.close(); }
+});
+
+test('session rejection closes an open dialog as well as hiding the main count', async () => {
+  let loads = 0;
+  const core = await corePromise;
+  const today = core.taipeiToday();
+  const h = await harness({ records: [{ business_date: today, meats: meatValues(8, 25), note: '', version: 1 }], handler: (body, instance) => body.action === 'load' && ++loads > 1
+    ? response(403, { error: 'Denied' }) : instance.defaultResponse(body)
+  });
+  try {
+    await h.ready(); h.click('open-history');
+    assert.equal(h.$('history-dialog').open, true);
+    h.$('history-body').querySelector('button[data-date]').click();
+    await waitFor(() => !h.$('access-login').hidden);
+    assert.equal(h.$('workspace').hidden, true);
+    for (const id of ['more-dialog', 'quick-extra-dialog', 'history-dialog']) assert.equal(h.$(id).open, false);
+    assert.equal(h.window.document.body.classList.contains('dialog-open'), false);
   } finally { h.close(); }
 });

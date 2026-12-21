@@ -6,52 +6,98 @@ const FIELDS = ['closing', 'thaw', 'extra', 'waste', 'target'];
 const state = {
   session: null, records: [], date: taipeiToday(), today: taipeiToday(),
   original: null, dirty: false, busy: false, loaded: false, conflict: false,
-  signature: '', pendingSave: null
+  signature: '', pendingSave: null, dialogId: null, dialogOpener: null,
+  quickExtraId: null, extraAdding: false
 };
 const numberFormat = new Intl.NumberFormat('zh-TW', { maximumFractionDigits: 1 });
 const displayNumber = value => Number.isFinite(value) ? numberFormat.format(value) : '—';
 const getRow = date => state.records.find(row => row.business_date === date) || null;
 const shortDate = date => `${Number(date.slice(5, 7))}/${Number(date.slice(8, 10))}`;
 
-function cardMarkup({ id, name }, index) {
-  return `<article class="meat-card" aria-labelledby="${id}-title">
-    <div class="meat-card-head"><h2 id="${id}-title">${name}</h2><span class="meat-code">0${index + 1} / 份</span></div>
-    <div class="meat-body">
-      <div class="opening"><span>今天可用</span><strong id="${id}-available">—</strong></div>
-      <div class="opening-detail" id="${id}-opening-detail">由昨晚冷藏與退冰自動帶入</div>
-      <label class="field-label" for="${id}-closing">① 今晚冷藏剩餘 <small>退冰前先盤</small></label>
-      <div class="input-wrap"><input id="${id}-closing" name="${id}-closing" type="number" min="0" max="10000" step="0.1" inputmode="decimal" required placeholder="請填盤點份數" aria-describedby="${id}-usage-note"><span>份</span></div>
-      <div class="usage" id="${id}-usage-box"><span>今日使用</span><strong><span id="${id}-usage">—</span><small>份</small></strong></div>
-      <p class="usage-note" id="${id}-usage-note">先填今晚冷藏剩餘</p>
-      <details class="adjustments"><summary>今日臨時追加退冰／耗損（沒有則填 0）</summary>
-        <div class="adjustments-grid">
-          <label for="${id}-extra">今日追加退冰<div class="input-wrap"><input id="${id}-extra" name="${id}-extra" type="number" min="0" max="10000" step="0.1" inputmode="decimal" value="0"><span>份</span></div></label>
-          <label for="${id}-waste">今日耗損<div class="input-wrap"><input id="${id}-waste" name="${id}-waste" type="number" min="0" max="10000" step="0.1" inputmode="decimal" value="0"><span>份</span></div></label>
-        </div>
-        <p class="small-note">追加退冰是今天臨時補用的肉；耗損另計，不列入今日使用。</p>
-      </details>
-      <div class="forecast-box">
-        <div class="forecast-label">明天怎麼備？</div>
-        <div class="forecast-line"><span>建議今晚退冰</span><strong><span id="${id}-suggested">—</span><small>份</small></strong></div>
-        <p class="forecast-source" id="${id}-forecast-source">累積用量後自動預估</p>
-        <div class="target-row"><label for="${id}-target">明日預計用量<br>留白使用平均，可自行調整</label><div class="input-wrap"><input id="${id}-target" name="${id}-target" type="number" min="0" max="10000" step="0.1" inputmode="decimal" placeholder="自動"><span>份</span></div></div>
-        <button type="button" class="apply-button" id="${id}-apply">填入建議退冰</button>
-      </div>
-      <label class="field-label" for="${id}-thaw">② 今晚退冰 <small>供明天使用</small></label>
-      <div class="input-wrap"><input id="${id}-thaw" name="${id}-thaw" type="number" min="0" max="10000" step="0.1" inputmode="decimal" required placeholder="實際從冷凍拿出份數"><span>份</span></div>
-      <div class="next-available"><span>明天可用 <span id="${id}-next-date"></span></span><strong><span id="${id}-next">—</span> 份</strong></div>
+function cardMarkup({ id, name }) {
+  return `<article class="meat-row" id="${id}-row" aria-labelledby="${id}-title">
+    <div class="meat-identity"><h2 id="${id}-title">${name}</h2><button type="button" class="extra-button" id="${id}-add-extra" aria-label="${name}今日追加退冰" aria-haspopup="dialog" aria-controls="quick-extra-dialog">＋補退</button></div>
+    <div class="quantity-cell">
+      <label class="sr-only" for="${id}-closing">${name}今晚冷藏剩餘，先盤點再退冰</label>
+      <div class="input-wrap"><input id="${id}-closing" name="${id}-closing" type="number" min="0" max="10000" step="0.1" inputmode="decimal" required placeholder="未填" aria-describedby="${id}-usage-box"><span>份</span></div>
+      <div class="usage" id="${id}-usage-box"><span>今日用</span><strong id="${id}-usage">—</strong><span>份</span></div>
     </div>
+    <div class="quantity-cell">
+      <label class="sr-only" for="${id}-thaw">${name}今晚拿出供明日用的退冰份數</label>
+      <div class="input-wrap"><input id="${id}-thaw" name="${id}-thaw" type="number" min="0" max="10000" step="0.1" inputmode="decimal" required placeholder="未填"><span>份</span></div>
+      <button type="button" class="apply-button" id="${id}-apply" aria-label="填入${name}建議退冰份數"><span>建議</span><strong id="${id}-suggested">—</strong><span>份</span><span aria-hidden="true">↳</span></button>
+    </div>
+    <p class="advanced-summary" id="${id}-advanced-summary" hidden></p>
   </article>`;
 }
+function advancedMarkup({ id, name }) {
+  return `<section class="advanced-meat" aria-labelledby="${id}-advanced-title">
+    <h3 id="${id}-advanced-title">${name}</h3>
+    <div class="advanced-grid">
+      <label for="${id}-extra">今日累計追加退冰<div class="input-wrap"><input id="${id}-extra" name="${id}-extra" form="inventory-form" type="number" min="0" max="10000" step="0.1" inputmode="decimal" value="0"><span>份</span></div></label>
+      <label for="${id}-waste">今日耗損<div class="input-wrap"><input id="${id}-waste" name="${id}-waste" form="inventory-form" type="number" min="0" max="10000" step="0.1" inputmode="decimal" value="0"><span>份</span></div></label>
+      <label for="${id}-target" class="target-field">手動明日預計用量（留白自動估算）<div class="input-wrap"><input id="${id}-target" name="${id}-target" form="inventory-form" type="number" min="0" max="10000" step="0.1" inputmode="decimal" placeholder="自動"><span>份</span></div></label>
+    </div>
+    <div class="detail-line"><span>今天可用</span><strong id="${id}-available">—</strong></div>
+    <p class="opening-detail" id="${id}-opening-detail"></p>
+    <p class="usage-note" id="${id}-usage-note"></p>
+    <div class="detail-line"><span>明天可用 <span id="${id}-next-date"></span></span><strong><span id="${id}-next">—</span> 份</strong></div>
+    <p class="forecast-source" id="${id}-forecast-source"></p>
+  </section>`;
+}
 $('meat-cards').innerHTML = MEATS.map(cardMarkup).join('');
+$('advanced-meats').innerHTML = MEATS.map(advancedMarkup).join('');
+
+function finishDialogClose(dialog, restoreFocus = true) {
+  if (dialog.open || state.dialogId !== dialog.id) return;
+  const opener = state.dialogOpener;
+  state.dialogId = null;
+  state.dialogOpener = null;
+  if (dialog.id === 'quick-extra-dialog') state.quickExtraId = null;
+  document.body.classList.remove('dialog-open');
+  document.querySelector('main').inert = false;
+  if (restoreFocus && opener?.isConnected && !opener.disabled) opener.focus();
+}
+function closeDialog(id, { force = false, restoreFocus = true } = {}) {
+  if (state.busy && !force) return;
+  const dialog = $(id);
+  if (!dialog) return;
+  if (dialog.id === 'quick-extra-dialog') state.quickExtraId = null;
+  if (dialog.open && typeof dialog.close === 'function') dialog.close();
+  else dialog.removeAttribute('open');
+  finishDialogClose(dialog, restoreFocus);
+}
+function closeAllDialogs() {
+  document.querySelectorAll('dialog[open]').forEach(dialog => closeDialog(dialog.id, { force: true, restoreFocus: false }));
+  state.quickExtraId = null;
+}
+function openDialog(id, opener = document.activeElement) {
+  if (state.busy || !state.loaded) return false;
+  closeAllDialogs();
+  const dialog = $(id);
+  state.dialogId = id;
+  state.dialogOpener = opener;
+  if (typeof dialog.showModal === 'function') dialog.showModal();
+  else { dialog.setAttribute('open', ''); dialog.classList.add('dialog-fallback'); }
+  document.body.classList.add('dialog-open');
+  document.querySelector('main').inert = true;
+  dialog.querySelector('button, input, textarea')?.focus();
+  return true;
+}
 
 function setMessage(text, kind = '') {
   $('message').textContent = text;
   $('message').className = `message ${kind}`.trim();
   $('message').hidden = !text;
+  if (state.dialogId === 'history-dialog') {
+    $('history-message').textContent = text;
+    $('history-message').className = `message ${kind}`.trim();
+    $('history-message').hidden = !text;
+  }
 }
 
 function setGate(text, { login = true, retry = false } = {}) {
+  closeAllDialogs();
   $('workspace').hidden = true;
   $('access-gate').hidden = false;
   $('access-message').textContent = text;
@@ -61,9 +107,9 @@ function setGate(text, { login = true, retry = false } = {}) {
 
 function setBusy(value) {
   state.busy = value;
-  document.querySelectorAll('#inventory-form input, #inventory-form textarea, #inventory-form button, .date-bar button, .date-bar input, #export, #reload-conflict, #access-retry').forEach(element => { element.disabled = value; });
+  document.querySelectorAll('#inventory-form input, #inventory-form textarea, #inventory-form button, [form="inventory-form"], .date-bar button, .date-bar input, .secondary-actions button, #more-dialog button, #history-dialog button, #quick-extra-form input, #quick-extra-dialog button, #export, #reload-conflict, #access-retry').forEach(element => { element.disabled = value; });
   document.querySelectorAll('#history-body button').forEach(element => { element.disabled = value; });
-  $('save').textContent = value ? '處理中…' : '儲存今晚盤點';
+  $('save').textContent = value ? '處理中…' : '儲存盤點';
   $('inventory-form').setAttribute('aria-busy', String(value));
   if (!value && state.loaded) updateCalculations();
 }
@@ -122,7 +168,8 @@ function markChanged() {
 function updateCalculations() {
   const draft = currentDraft();
   const previous = getRow(shiftDate(state.date, -1));
-  for (const { id } of MEATS) {
+  let hasAdvanced = $('day-note').value.trim() !== '';
+  for (const { id, name } of MEATS) {
     const result = calculateUsage(previous, draft, id);
     const suggestion = forecast(state.records, state.date, id, draft);
     $(`${id}-available`).textContent = Number.isFinite(result.available) ? `${displayNumber(result.available)} 份` : (previous ? '待確認' : '待昨日資料');
@@ -159,6 +206,18 @@ function updateCalculations() {
     $(`${id}-forecast-source`).textContent = source;
     $(`${id}-target`).placeholder = Number.isFinite(suggestion.average) ? displayNumber(Math.ceil(suggestion.average)) : '自動';
     $(`${id}-apply`).disabled = state.busy || !Number.isFinite(suggestion.suggested);
+    $(`${id}-apply`).setAttribute('aria-label', Number.isFinite(suggestion.suggested) ? `套用${name}建議退冰 ${displayNumber(suggestion.suggested)} 份` : `${name}尚無退冰建議`);
+    const adjustments = [];
+    for (const [field, label] of [['extra', '補退'], ['waste', '耗損']]) {
+      const value = draft.meats[id][field];
+      if (!Number.isFinite(value)) adjustments.push(`${label}待確認`);
+      else if (value > 0) adjustments.push(`${label} ${displayNumber(value)}`);
+    }
+    if (draft.meats[id].target !== null) adjustments.push(Number.isFinite(draft.meats[id].target) ? '手動預估' : '手動預估待確認');
+    $(`${id}-advanced-summary`).textContent = adjustments.join(' · ');
+    $(`${id}-advanced-summary`).hidden = adjustments.length === 0;
+    $(`${id}-row`).classList.toggle('has-invalid', result.status === 'invalid' || (draft.meats[id].target !== null && !Number.isFinite(draft.meats[id].target)));
+    hasAdvanced ||= adjustments.length > 0;
   }
   const originalTime = state.original?.updated_at;
   let savedText = '尚無這天的盤點紀錄';
@@ -176,6 +235,7 @@ function updateCalculations() {
   $('previous-day').disabled = state.busy || state.date <= '1900-01-01';
   $('export').disabled = state.busy || !monthRows().length;
   $('date-context').textContent = `為 ${shortDate(shiftDate(state.date, 1))} 備料`;
+  $('more-indicator').hidden = !hasAdvanced;
 }
 
 function fillForm() {
@@ -241,6 +301,7 @@ function renderHistory() {
 
 function acceptLoad(data, date) {
   if (Number(data.store_id) !== 2 || !Array.isArray(data.records) || !isValidDate(data.today)) throw new ApiError('門市驗證未完成，請回叫貨系統重新登入木崎。', 403);
+  closeAllDialogs();
   state.records = data.records;
   state.date = date;
   state.today = data.today;
@@ -306,10 +367,13 @@ function mergeSavedRecord(record) {
   fillForm(); renderHistory();
 }
 
-$('inventory-form').addEventListener('input', markChanged);
+// form-associated inputs inside dialogs do not bubble through the form element.
+document.addEventListener('input', event => {
+  if (event.target.form === $('inventory-form')) markChanged();
+});
 $('inventory-form').addEventListener('submit', async event => {
   event.preventDefault();
-  if (state.busy || !state.loaded || state.conflict) return;
+  if (state.busy || !state.loaded || state.conflict || state.dialogId) return;
   const draft = currentDraft();
   const errors = validationErrors(draft);
   if (errors.length) {
@@ -326,11 +390,11 @@ $('inventory-form').addEventListener('submit', async event => {
     const data = await api('save', request);
     if (!data.record || data.record.business_date !== state.date || !Number.isInteger(data.record.version)) throw new ApiError('未收到完整儲存確認，請保留目前輸入並重試。');
     mergeSavedRecord(data.record);
-    setMessage('已儲存今晚盤點，三種肉的明日備量已更新。');
+    setMessage('已儲存盤點，明日備量已更新。');
     try {
       const fresh = await api('load', { date: state.date });
       acceptLoad(fresh, state.date);
-      setMessage('已儲存今晚盤點，三種肉的明日備量已更新。');
+      setMessage('已儲存盤點，明日備量已更新。');
     } catch (refreshError) {
       if (!handleAuthError(refreshError)) setMessage(`盤點已成功儲存。\n最新歷史資料暫時無法重新讀取，可稍後按「重新讀取」。`, 'info');
     }
@@ -351,6 +415,74 @@ for (const { id } of MEATS) {
     markChanged();
   });
 }
+
+for (const { id, name } of MEATS) {
+  $(`${id}-add-extra`).addEventListener('click', event => {
+    if (state.busy || !state.loaded) return;
+    const input = $(`${id}-extra`);
+    const current = readPortions(input.value, { optional: true });
+    if (input.validity.badInput || current === null) {
+      setMessage(`請先在「更多」修正${name}的今日累計追加退冰。`, 'error');
+      return;
+    }
+    if (!openDialog('quick-extra-dialog', event.currentTarget)) return;
+    state.quickExtraId = id;
+    state.extraAdding = false;
+    $('quick-extra-title').textContent = `${name}補退冰`;
+    $('quick-extra-current').textContent = `${shortDate(state.date)} · 本日已補 ${displayNumber(current)} 份`;
+    $('quick-extra-amount').value = '';
+    $('quick-extra-amount').max = String((100000 - Math.round(current * 10)) / 10);
+    $('quick-extra-error').hidden = true;
+    $('quick-extra-error').textContent = '';
+    $('quick-extra-confirm').disabled = false;
+    $('quick-extra-amount').focus();
+  });
+}
+
+$('quick-extra-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const id = state.quickExtraId;
+  if (state.busy || state.extraAdding || !id || state.dialogId !== 'quick-extra-dialog' || !$('quick-extra-dialog').open) return;
+  const input = $('quick-extra-amount');
+  const amount = readPortions(input.value);
+  const currentInput = $(`${id}-extra`);
+  const current = readPortions(currentInput.value, { optional: true });
+  const showError = text => { $('quick-extra-error').textContent = text; $('quick-extra-error').hidden = false; };
+  if (input.validity.badInput || amount === null || amount <= 0) {
+    showError('請填這次追加的份數，須大於 0，最多小數一位。'); return;
+  }
+  if (currentInput.validity.badInput || current === null) {
+    showError('今日累計追加有誤，請取消後到「更多」修正。'); return;
+  }
+  const total = (Math.round(current * 10) + Math.round(amount * 10)) / 10;
+  if (total > 10000) { showError('本日累計追加不能超過 10,000 份。'); return; }
+  // The addition only changes this unsaved draft. Clearing the selected meat first
+  // also makes a second queued click harmless, before the dialog finishes closing.
+  state.extraAdding = true;
+  $('quick-extra-confirm').disabled = true;
+  state.quickExtraId = null;
+  currentInput.value = String(total);
+  markChanged();
+  closeDialog('quick-extra-dialog');
+  state.extraAdding = false;
+  setMessage(`${MEATS.find(meat => meat.id === id).name}補退 ${displayNumber(amount)} 份，待儲存盤點。`, 'info');
+});
+
+$('open-more').addEventListener('click', event => openDialog('more-dialog', event.currentTarget));
+$('open-history').addEventListener('click', event => {
+  $('history-message').hidden = true;
+  $('history-message').textContent = '';
+  openDialog('history-dialog', event.currentTarget);
+});
+document.querySelectorAll('[data-close-dialog]').forEach(button => button.addEventListener('click', () => closeDialog(button.dataset.closeDialog)));
+document.querySelectorAll('dialog').forEach(dialog => {
+  dialog.addEventListener('cancel', event => { event.preventDefault(); closeDialog(dialog.id); });
+  dialog.addEventListener('close', () => finishDialogClose(dialog));
+});
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && state.dialogId) { event.preventDefault(); closeDialog(state.dialogId); }
+});
+
 $('business-date').addEventListener('change', event => loadDate(event.target.value));
 $('previous-day').addEventListener('click', () => loadDate(shiftDate(state.date, -1)));
 $('next-day').addEventListener('click', () => loadDate(shiftDate(state.date, 1)));
